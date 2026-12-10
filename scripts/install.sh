@@ -109,6 +109,24 @@ case "$ARCH" in
 esac
 echo "[1/6] Arsitektur terdeteksi: ${ARCH} (${ASSET_NAME})"
 
+# 1b. Deteksi D-Bus user session untuk --user (atau fallback ke System Service jika root tanpa user bus)
+if [ "$USER_MODE" -eq 1 ]; then
+  UID_NUM=$(id -u)
+  if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/${UID_NUM}" ]; then
+    export XDG_RUNTIME_DIR="/run/user/${UID_NUM}"
+  fi
+  if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -S "${XDG_RUNTIME_DIR}/bus" ]; then
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR}/bus"
+  fi
+  if [ "$UID_NUM" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
+    if ! systemctl --user status >/dev/null 2>&1; then
+      echo "  [INFO] Mode --user dijalankan sebagai root tanpa user D-Bus session."
+      echo "  [INFO] Otomatis beralih ke System Service (/etc/systemd/system/senandung.service)."
+      USER_MODE=0
+    fi
+  fi
+fi
+
 # 2. Tentukan path berdasarkan mode System vs User
 if [ "$USER_MODE" -eq 1 ]; then
   BIN_DEST="${HOME}/.local/bin/senandung"
@@ -225,8 +243,22 @@ else
   SOURCE_BIN="$TMP_BIN"
 fi
 
-# 5. Pasang binary & siapkan direktori serta file konfigurasi .env
+# 5. Hentikan proses/service Senandung lama agar binary tidak 'Text file busy' & port bebas
 echo "[4/6] Memasang binary dan direktori penyimpanan..."
+if command -v systemctl >/dev/null 2>&1; then
+  if [ "$USER_MODE" -eq 1 ]; then
+    systemctl --user stop senandung.service 2>/dev/null || true
+  else
+    run_priv systemctl stop senandung.service 2>/dev/null || true
+  fi
+fi
+if [ "$USER_MODE" -eq 1 ]; then
+  pkill -x senandung 2>/dev/null || true
+else
+  run_priv pkill -x senandung 2>/dev/null || true
+fi
+sleep 0.5
+
 if [ "$USER_MODE" -eq 1 ]; then
   mkdir -p "$(dirname "$BIN_DEST")" "$ENV_DIR" "$DATA_DIR/tracks" "$CACHE_DIR/thumbnails" "$LOG_DIR" "$MUSIC_DIR" "$SYSTEMD_UNIT_DIR"
   cp "$SOURCE_BIN" "$BIN_DEST"
