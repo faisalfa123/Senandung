@@ -28,14 +28,34 @@ Senandung **v3.3.0** adalah server musik self-hosted berarsitektur **Rust (Axum 
 
 ## Instalasi Native Linux
 
-### 1. System Service (Server / STB / SBC)
+### 0. Sekali Jalan (One-Liner Installer)
+
+**System Service (Server / STB / SBC — butuh `sudo`/root):**
+```bash
+# Menggunakan curl:
+curl -fsSL https://raw.githubusercontent.com/faisalfa123/Senandung/main/scripts/install.sh | bash
+
+# Atau menggunakan wget:
+wget -qO- https://raw.githubusercontent.com/faisalfa123/Senandung/main/scripts/install.sh | bash
+```
+
+**Non-Root User Mode (Desktop / Tanpa `sudo`):**
+```bash
+# Menggunakan curl:
+curl -fsSL https://raw.githubusercontent.com/faisalfa123/Senandung/main/scripts/install.sh | bash -s -- --user
+
+# Atau menggunakan wget:
+wget -qO- https://raw.githubusercontent.com/faisalfa123/Senandung/main/scripts/install.sh | bash -s -- --user
+```
+
+### 1. System Service (Dari Repo Lokal)
 ```bash
 chmod +x scripts/install.sh scripts/uninstall.sh
 ./scripts/install.sh
 ```
 Installer akan mendeteksi arsitektur (`x86_64`, `aarch64`/`arm64`, `armv7l`), memeriksa `curl`, `ffmpeg`, dan `yt-dlp`, memasang binary ke `/usr/local/bin/senandung`, membuat konfigurasi `/etc/senandung/senandung.env`, dan menjalankan `senandung.service`.
 
-### 2. Non-Root User Mode (Desktop / Tanpa `sudo`)
+### 2. Non-Root User Mode (Dari Repo Lokal)
 ```bash
 ./scripts/install.sh --user
 ```
