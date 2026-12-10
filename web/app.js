@@ -1,6 +1,6 @@
-// Senandung v3.0.3 Remake: Direct HTML5 Audio Engine (Guaranteed Sound Output),
-// Solo Mode Default + Live Room Sync Lifecycle, 4 Sidebar Tabs, 4 Home Categories,
-// Selectable Avatar Grid (Auto-Save per Token), and Value-Add Controls
+// Senandung v3.3.0 Native Linux Edition:
+// Solo Mode Default + Isolated Live Room Sync, Stateless Admin PIN + Security Question Recovery,
+// Direct HTML5 Audio Engine, and Fixed Modal/Mobile Controls
 (() => {
   'use strict';
 
@@ -10,12 +10,12 @@
   const STORAGE_KEY_VIEW = 'senandung_view_mode';
   const STORAGE_KEY_HISTORY = 'senandung_play_history_v3';
   const STORAGE_KEY_CUSTOM_PL = 'senandung_custom_playlists_v3';
-  const JITTER_BUFFER_MS = 100;
+  const STORAGE_KEY_SOLO_STATE = 'senandung_solo_state_v3';
+  const SESSION_KEY_ADMIN_PIN = 'senandung_admin_pin_session';
 
   const DEFAULT_ARTWORK_SVG =
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='180' viewBox='0 0 320 180'%3E%3Crect width='320' height='180' fill='%23161616'/%3E%3Ccircle cx='160' cy='90' r='44' stroke='%23ff0033' stroke-width='5' fill='none'/%3E%3Ccircle cx='160' cy='90' r='14' fill='%23ffffff'/%3E%3C/svg%3E";
 
-  // 8 Selectable Retro Anime / Doodle Art Characters (Requirement #4: Selectable Grid, not random)
   const RETRO_AVATARS = [
     {
       name: 'City Pop Girl',
@@ -51,7 +51,6 @@
     }
   ];
 
-  // Runtime State: Always starts in SOLO MODE (`inRoom: false`) on startup/restart
   const state = {
     activeTab: 'beranda',
     inRoom: false,
@@ -62,9 +61,28 @@
     arch: detectClientArch(),
     ntpOffsetMs: 0,
 
+    // Admin State (Stateless X-Admin-Pin stored only in sessionStorage)
+    adminUnlocked: false,
+    adminPin: '',
+    adminStatus: {
+      configured: false,
+      has_recovery: false,
+      recovery_question_id: null,
+      recovery_question_text: '',
+      questions: []
+    },
+
+    // Room Directory State
+    roomsList: [],
+    roomsLoading: false,
+    roomsError: '',
+    pendingRoomAddTrackIds: [],
+
     // Library & Solo Queue
     libraryTracks: [],
     filteredLibraryTracks: [],
+    libraryLoading: false,
+    libraryError: '',
     selectedBandFilter: '',
     localSearchKeyword: '',
     soloQueue: [],
@@ -77,19 +95,23 @@
     },
     activeCustomPlaylistName: 'Favorit',
 
-    // Eksplorasi Source Modifier (Tab 2)
+    // Eksplorasi & Download Queue
     exploreSourceMode: 'ytm',
+    downloadPanelOpen: false,
+    hasActiveDownloads: false,
 
     // Live Room Queue (Tab 4)
     roomPlaylist: [],
     roomTrackIndex: 0,
     roomConnectedUsers: [],
+    roomSyncAnchor: null,
 
     // Playback Flags
+    currentTrack: null,
     isPlaying: false,
     loadedTrackId: null,
     shuffleEnabled: false,
-    repeatMode: 'all', // 'all', 'one'
+    repeatMode: 'all', // 'all' | 'one'
     sleepTimerMinutes: 0,
     sleepTimerHandle: null,
 
@@ -103,13 +125,10 @@
     pendingPlayPromise: null
   };
 
-  // Direct HTML5 Audio output guarantees sound plays immediately on desktop, Android STB, and mobile browsers.
   state.audioEl.preload = 'auto';
   state.audioEl.volume = 0.95;
   state.audioEl.muted = false;
 
-  // Universal User Gesture Unlocker for iOS Safari and Mobile Chrome autoplay restrictions (Phase 6 Task 6.3)
-  // Plays a tiny valid 44-byte base64-encoded silent WAV file to reliably activate the Web Audio / HTML5 audio pipeline
   const SILENT_WAV_BASE64 = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQAAAAAAP8A';
 
   function unlockAudioContextOnGesture() {
@@ -139,7 +158,6 @@
     document.addEventListener(evt, unlockAudioContextOnGesture, { capture: true, once: true });
   });
 
-  // DOM References
   const dom = {
     body: document.body,
     sidebar: document.getElementById('app-sidebar'),
@@ -164,6 +182,9 @@
     wsStatusDot: document.getElementById('ws-status-dot'),
     btnTopbarLeaveRoom: document.getElementById('btn-topbar-leave-room'),
 
+    btnAdminModal: document.getElementById('btn-admin-modal'),
+    adminBtnLabel: document.getElementById('admin-btn-label'),
+
     btnDeviceProfile: document.getElementById('btn-device-profile'),
     topbarAvatarSvg: document.getElementById('topbar-avatar-svg'),
     shelfUserAvatar: document.getElementById('shelf-user-avatar'),
@@ -183,13 +204,11 @@
     downloadStatusBanner: document.getElementById('download-status-banner'),
     downloadStatusText: document.getElementById('download-status-text'),
 
-    // 4 Tab Views
     tabViewBeranda: document.getElementById('tab-view-beranda'),
     tabViewEksplorasi: document.getElementById('tab-view-eksplorasi'),
     tabViewPlaylist: document.getElementById('tab-view-playlist'),
     tabViewRoom: document.getElementById('tab-view-room'),
 
-    // Beranda Sections (3.a Album, 3.b Grup Band, 3.c History, 3.d Semua Lagu + Cari)
     homeSecAlbum: document.getElementById('home-sec-album'),
     homeAlbumCarousel: document.getElementById('home-album-carousel'),
     homeSecBand: document.getElementById('home-sec-band'),
@@ -204,10 +223,12 @@
     localSongFilterInput: document.getElementById('local-song-filter-input'),
     btnPlayAllFiltered: document.getElementById('btn-play-all-filtered'),
     btnRefreshLibrary: document.getElementById('btn-refresh-library'),
+    libraryLoadingState: document.getElementById('library-loading-state'),
+    libraryErrorState: document.getElementById('library-error-state'),
+    libraryErrorText: document.getElementById('library-error-text'),
     libraryEmptyState: document.getElementById('library-empty-state'),
     serverLibraryList: document.getElementById('server-library-list'),
 
-    // Eksplorasi Tab
     exploreInlineForm: document.getElementById('explore-inline-form'),
     exploreQueryInput: document.getElementById('explore-query-input'),
     searchLoadingState: document.getElementById('search-loading-state'),
@@ -216,31 +237,33 @@
     searchEmptyState: document.getElementById('search-empty-state'),
     searchResultsList: document.getElementById('search-results-list'),
 
-    // Playlist Tab
     btnNewCustomPlaylist: document.getElementById('btn-new-custom-playlist'),
     btnCreatePlaylistMain: document.getElementById('btn-create-playlist-main'),
+    btnDeleteActivePlaylist: document.getElementById('btn-delete-active-playlist'),
     customPlaylistsBar: document.getElementById('custom-playlists-bar'),
     customPlaylistEmpty: document.getElementById('custom-playlist-empty'),
     customPlaylistTracks: document.getElementById('custom-playlist-tracks'),
 
-    // Room Tab
     roomTabModeEyebrow: document.getElementById('room-tab-mode-eyebrow'),
     headingRoomTab: document.getElementById('heading-room-tab'),
     roomTabModeDesc: document.getElementById('room-tab-mode-desc'),
     btnRoomTabJoin: document.getElementById('btn-room-tab-join'),
     btnRoomTabLeave: document.getElementById('btn-room-tab-leave'),
-    roomTabInlineInput: document.getElementById('room-tab-inline-input'),
-    btnRoomTabInlineSubmit: document.getElementById('btn-room-tab-inline-submit'),
+    btnRefreshRooms: document.getElementById('btn-refresh-rooms'),
+    roomListStatus: document.getElementById('room-list-status'),
+    roomTabList: document.getElementById('room-tab-list'),
+    roomCreateForm: document.getElementById('room-create-form'),
+    roomCreateInput: document.getElementById('room-create-input'),
     playlistEmptyState: document.getElementById('playlist-empty-state'),
     roomPlaylistList: document.getElementById('room-playlist-list'),
 
-    // Player Bar
     progressRail: document.getElementById('progress-rail'),
     progressBufferedBar: document.getElementById('progress-buffered-bar'),
     progressPlayedBar: document.getElementById('progress-played-bar'),
     timeCurrent: document.getElementById('time-current'),
     bufferPercentLabel: document.getElementById('buffer-percent-label'),
     timeDuration: document.getElementById('time-duration'),
+    playerNowTrigger: document.getElementById('player-now-trigger'),
     nowPlayingArtwork: document.getElementById('now-playing-artwork'),
     nowPlayingTitle: document.getElementById('now-playing-title'),
     nowPlayingArtist: document.getElementById('now-playing-artist'),
@@ -256,7 +279,6 @@
     btnMuteToggle: document.getElementById('btn-mute-toggle'),
     volumeSlider: document.getElementById('volume-slider'),
 
-    // Modals
     deviceModalBackdrop: document.getElementById('device-modal-backdrop'),
     btnCloseModal: document.getElementById('btn-close-modal'),
     modalAvatarPreview: document.getElementById('modal-avatar-preview'),
@@ -269,21 +291,55 @@
 
     roomModalBackdrop: document.getElementById('room-modal-backdrop'),
     btnCloseRoomModal: document.getElementById('btn-close-room-modal'),
-    roomInput: document.getElementById('room-input'),
-    roomPinInput: document.getElementById('room-pin-input'),
-    roomPinError: document.getElementById('room-pin-error'),
+    roomModalList: document.getElementById('room-modal-list'),
     btnModalLeaveRoom: document.getElementById('btn-modal-leave-room'),
-    btnJoinRoom: document.getElementById('btn-join-room')
+    btnModalGotoRoomTab: document.getElementById('btn-modal-goto-room-tab'),
+
+    npModal: document.getElementById('now-playing-modal'),
+    roomAddMusicModal: document.getElementById('room-add-music-modal'),
+
+    adminModalBackdrop: document.getElementById('admin-modal-backdrop'),
+    btnCloseAdminModal: document.getElementById('btn-close-admin-modal'),
+    adminModalFeedback: document.getElementById('admin-modal-feedback'),
+    adminViewSetup: document.getElementById('admin-view-setup'),
+    adminViewUnlock: document.getElementById('admin-view-unlock'),
+    adminViewForgot: document.getElementById('admin-view-forgot'),
+    adminViewPanel: document.getElementById('admin-view-panel'),
+    adminSetupForm: document.getElementById('admin-setup-form'),
+    adminSetupPin: document.getElementById('admin-setup-pin'),
+    adminSetupConfirm: document.getElementById('admin-setup-confirm'),
+    adminSetupQuestion: document.getElementById('admin-setup-question'),
+    adminSetupAnswer: document.getElementById('admin-setup-answer'),
+    adminUnlockForm: document.getElementById('admin-unlock-form'),
+    adminUnlockPin: document.getElementById('admin-unlock-pin'),
+    btnAdminForgot: document.getElementById('btn-admin-forgot'),
+    adminForgotQuestionText: document.getElementById('admin-forgot-question-text'),
+    adminForgotForm: document.getElementById('admin-forgot-form'),
+    adminForgotAnswer: document.getElementById('admin-forgot-answer'),
+    adminForgotNewPin: document.getElementById('admin-forgot-new-pin'),
+    adminForgotConfirmPin: document.getElementById('admin-forgot-confirm-pin'),
+    btnAdminForgotBack: document.getElementById('btn-admin-forgot-back'),
+    adminRecoveryMissingBox: document.getElementById('admin-recovery-missing-box'),
+    adminRecoverySetupForm: document.getElementById('admin-recovery-setup-form'),
+    adminRecoveryQuestion: document.getElementById('admin-recovery-question'),
+    adminRecoveryAnswer: document.getElementById('admin-recovery-answer'),
+    adminChangePinForm: document.getElementById('admin-change-pin-form'),
+    adminChangeNewPin: document.getElementById('admin-change-new-pin'),
+    adminChangeConfirmPin: document.getElementById('admin-change-confirm-pin'),
+    btnAdminLock: document.getElementById('btn-admin-lock')
   };
 
-  function registerServiceWorker() {
+  function cleanupLegacyServiceWorkers() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => regs.forEach((r) => r.unregister()))
+        .catch(() => {});
     }
   }
 
   // ==========================================================================
-  // 1. DEVICE TOKEN, SELECTABLE AVATAR GRID & AUTO-SAVE (Requirement #4)
+  // 1. DEVICE TOKEN, AVATAR & AUTO-SAVE
   // ==========================================================================
   function detectClientArch() {
     const ua = navigator.userAgent || '';
@@ -398,7 +454,187 @@
   }
 
   // ==========================================================================
-  // 2. NAVIGATION TABS: a. Beranda, b. Eksplorasi, c. Playlist, d. Room
+  // 2. ADMIN PIN & SECURITY QUESTION RECOVERY (Stateless X-Admin-Pin)
+  // ==========================================================================
+  async function fetchAdminStatus() {
+    try {
+      const resp = await fetch('/api/v1/admin/status');
+      if (!resp.ok) return state.adminStatus;
+      const data = await resp.json();
+      state.adminStatus = data;
+      populateQuestionSelects();
+      return data;
+    } catch (_) {
+      return state.adminStatus;
+    }
+  }
+
+  function populateQuestionSelects() {
+    const questions = Array.isArray(state.adminStatus.questions) ? state.adminStatus.questions : [];
+    [dom.adminSetupQuestion, dom.adminRecoveryQuestion].forEach((sel) => {
+      if (!sel) return;
+      const prev = sel.value;
+      sel.innerHTML = '';
+      questions.forEach((q) => {
+        const opt = document.createElement('option');
+        opt.value = q.id;
+        opt.textContent = q.text;
+        sel.appendChild(opt);
+      });
+      if (prev && questions.some((q) => q.id === prev)) {
+        sel.value = prev;
+      }
+    });
+  }
+
+  async function restoreAdminSession() {
+    const savedPin = sessionStorage.getItem(SESSION_KEY_ADMIN_PIN);
+    if (!savedPin) return;
+    if (!state.adminStatus.configured) {
+      sessionStorage.removeItem(SESSION_KEY_ADMIN_PIN);
+      return;
+    }
+    try {
+      const resp = await fetch('/api/v1/admin/verify', {
+        method: 'POST',
+        headers: { 'X-Admin-Pin': savedPin }
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        state.adminPin = savedPin;
+        state.adminUnlocked = true;
+        state.adminStatus.configured = true;
+        state.adminStatus.has_recovery = Boolean(data.has_recovery);
+        updateAdminModeUI();
+      } else {
+        sessionStorage.removeItem(SESSION_KEY_ADMIN_PIN);
+      }
+    } catch (_) {}
+  }
+
+  function setAdminSessionUnlocked(pin) {
+    state.adminPin = pin;
+    state.adminUnlocked = true;
+    try {
+      sessionStorage.setItem(SESSION_KEY_ADMIN_PIN, pin);
+    } catch (_) {}
+    updateAdminModeUI();
+  }
+
+  function lockAdminSession() {
+    state.adminPin = '';
+    state.adminUnlocked = false;
+    try {
+      sessionStorage.removeItem(SESSION_KEY_ADMIN_PIN);
+    } catch (_) {}
+    updateAdminModeUI();
+  }
+
+  function updateAdminModeUI() {
+    if (dom.btnAdminModal) {
+      dom.btnAdminModal.classList.toggle('admin-unlocked', state.adminUnlocked);
+    }
+    if (dom.adminBtnLabel) {
+      dom.adminBtnLabel.textContent = state.adminUnlocked ? 'Admin Aktif' : 'Admin';
+    }
+    if (dom.roomCreateForm) {
+      dom.roomCreateForm.classList.toggle('hidden', !state.adminUnlocked);
+    }
+    updatePlaylistAdminButton();
+    renderRoomsUI();
+    renderHomeAllSongsSection();
+  }
+
+  function showAdminFeedback(msg, isSuccess = false) {
+    if (!dom.adminModalFeedback) return;
+    if (!msg) {
+      dom.adminModalFeedback.classList.add('hidden');
+      dom.adminModalFeedback.textContent = '';
+      return;
+    }
+    dom.adminModalFeedback.textContent = msg;
+    dom.adminModalFeedback.classList.remove('hidden', 'ytm-banner-error', 'ytm-banner-success');
+    dom.adminModalFeedback.classList.add(isSuccess ? 'ytm-banner-success' : 'ytm-banner-error');
+  }
+
+  function switchAdminModalView(viewName) {
+    [dom.adminViewSetup, dom.adminViewUnlock, dom.adminViewForgot, dom.adminViewPanel].forEach((el) => {
+      if (el) el.classList.add('hidden');
+    });
+    if (viewName === 'setup' && dom.adminViewSetup) {
+      dom.adminViewSetup.classList.remove('hidden');
+      if (dom.adminSetupPin) dom.adminSetupPin.focus();
+    } else if (viewName === 'unlock' && dom.adminViewUnlock) {
+      dom.adminViewUnlock.classList.remove('hidden');
+      if (dom.adminUnlockPin) dom.adminUnlockPin.focus();
+    } else if (viewName === 'forgot' && dom.adminViewForgot) {
+      dom.adminViewForgot.classList.remove('hidden');
+      if (dom.adminForgotQuestionText) {
+        dom.adminForgotQuestionText.textContent = state.adminStatus.has_recovery
+          ? (state.adminStatus.recovery_question_text || 'Pertanyaan Keamanan')
+          : 'Pertanyaan keamanan belum diatur. Jalankan perintah "senandung --reset-admin" di terminal Linux.';
+      }
+      if (dom.adminForgotForm) {
+        const submitBtn = dom.adminForgotForm.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = !state.adminStatus.has_recovery;
+      }
+      if (dom.adminForgotAnswer && state.adminStatus.has_recovery) {
+        dom.adminForgotAnswer.focus();
+      }
+    } else if (viewName === 'panel' && dom.adminViewPanel) {
+      dom.adminViewPanel.classList.remove('hidden');
+      if (dom.adminRecoveryMissingBox) {
+        dom.adminRecoveryMissingBox.classList.toggle('hidden', Boolean(state.adminStatus.has_recovery));
+      }
+    }
+  }
+
+  async function openAdminModal(clearFeedback = true) {
+    if (clearFeedback) showAdminFeedback('');
+    await fetchAdminStatus();
+    dom.adminModalBackdrop.classList.remove('hidden');
+    if (!state.adminStatus.configured) {
+      switchAdminModalView('setup');
+    } else if (state.adminUnlocked) {
+      switchAdminModalView('panel');
+    } else {
+      switchAdminModalView('unlock');
+    }
+  }
+
+  function closeAdminModal() {
+    dom.adminModalBackdrop.classList.add('hidden');
+    showAdminFeedback('');
+  }
+
+  async function adminFetch(url, options = {}) {
+    if (!state.adminUnlocked || !state.adminPin) {
+      showToast('Aksi ini memerlukan Mode Admin.', 'error');
+      openAdminModal();
+      return null;
+    }
+
+    const headers = Object.assign({}, options.headers || {}, {
+      'X-Admin-Pin': state.adminPin
+    });
+    const resp = await fetch(url, Object.assign({}, options, { headers }));
+    if (resp.status === 401 || resp.status === 403 || resp.status === 429) {
+      let msg = 'Sesi Admin berakhir atau PIN salah.';
+      try {
+        const errData = await resp.json();
+        if (errData && errData.error) msg = errData.error;
+      } catch (_) {}
+      lockAdminSession();
+      showToast(msg, 'error');
+      openAdminModal(false);
+      showAdminFeedback(msg, false);
+      return null;
+    }
+    return resp;
+  }
+
+  // ==========================================================================
+  // 3. NAVIGATION TABS
   // ==========================================================================
   function switchTab(tabName) {
     state.activeTab = tabName;
@@ -419,24 +655,135 @@
       renderCustomPlaylistsTab();
     } else if (tabName === 'room') {
       updateRoomModeUI();
+      fetchRoomsList();
+    } else if (tabName === 'eksplorasi') {
+      if (typeof window.__senandungRefreshDownloads === 'function') {
+        window.__senandungRefreshDownloads();
+      }
     }
   }
 
   // ==========================================================================
-  // 3. SOLO MODE vs LIVE ROOM LIFECYCLE (Requirement #2 & Phase 4: Room PIN)
+  // 4. ROOM DIRECTORY & SOLO vs LIVE ROOM LIFECYCLE
   // ==========================================================================
-  // Room PINs stored in volatile session memory only (never localStorage)
-  const roomSessionPins = new Map();
+  async function fetchRoomsList() {
+    state.roomsLoading = true;
+    state.roomsError = '';
+    renderRoomsUI();
 
-  const STORAGE_KEY_SOLO_STATE = 'senandung_solo_state_v3';
+    try {
+      const resp = await fetch('/api/v1/rooms');
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
+      const data = await resp.json();
+      state.roomsList = Array.isArray(data.rooms) ? data.rooms : [];
+      state.roomsLoading = false;
+      state.roomsError = '';
+    } catch (err) {
+      state.roomsLoading = false;
+      state.roomsError = `Gagal memuat daftar room: ${err.message}`;
+    }
+    renderRoomsUI();
+  }
 
-  function enterLiveRoom(roomName, pin) {
-    const target = (roomName || 'Lobby').trim() || 'Lobby';
-    if (typeof pin === 'string' && pin.trim()) {
-      roomSessionPins.set(target, pin.trim());
+  function renderRoomsUI() {
+    if (dom.roomListStatus) {
+      if (state.roomsLoading) {
+        dom.roomListStatus.textContent = 'Memuat daftar room...';
+        dom.roomListStatus.classList.remove('hidden');
+      } else if (state.roomsError) {
+        dom.roomListStatus.textContent = state.roomsError;
+        dom.roomListStatus.classList.remove('hidden');
+      } else if (state.roomsList.length === 0) {
+        dom.roomListStatus.textContent = 'Belum ada Live Room tersedia.';
+        dom.roomListStatus.classList.remove('hidden');
+      } else {
+        dom.roomListStatus.classList.add('hidden');
+      }
     }
 
-    // Phase 6 Task 6.2: Preserve solo mode playback state to sessionStorage before joining room
+    const renderListInto = (container, closeModalOnJoin) => {
+      if (!container) return;
+      container.innerHTML = '';
+
+      if (state.roomsLoading && state.roomsList.length === 0) {
+        return;
+      }
+
+      state.roomsList.forEach((room) => {
+        const isCurrent = state.inRoom && state.roomId === room.room_id;
+        const item = document.createElement('div');
+        item.className = `ytm-room-item${isCurrent ? ' active-room' : ''}`;
+
+        const meta = document.createElement('div');
+        meta.className = 'ytm-room-item-meta';
+
+        const nameEl = document.createElement('div');
+        nameEl.className = 'ytm-room-item-name';
+        nameEl.textContent = room.room_id === 'Lobby' ? 'Lobby (Utama)' : room.room_id;
+
+        const subEl = document.createElement('div');
+        subEl.className = 'ytm-muted-sm';
+        const nowTitle = room.current_track_title ? ` • Memutar: ${room.current_track_title}` : '';
+        subEl.textContent = `${room.listener_count} pendengar • ${room.track_count} lagu${nowTitle}`;
+
+        meta.appendChild(nameEl);
+        meta.appendChild(subEl);
+
+        const actions = document.createElement('div');
+        actions.className = 'ytm-room-item-actions';
+
+        const joinBtn = document.createElement('button');
+        joinBtn.type = 'button';
+        joinBtn.className = isCurrent ? 'ytm-pill-btn ytm-btn-sm' : 'ytm-primary-btn ytm-btn-sm';
+        joinBtn.textContent = isCurrent ? 'Sedang Aktif' : 'Gabung';
+        joinBtn.disabled = isCurrent;
+        joinBtn.addEventListener('click', () => {
+          enterLiveRoom(room.room_id);
+          if (closeModalOnJoin) {
+            dom.roomModalBackdrop.classList.add('hidden');
+            switchTab('room');
+          }
+        });
+        actions.appendChild(joinBtn);
+
+        if (state.adminUnlocked && room.room_id !== 'Lobby' && !closeModalOnJoin) {
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'ytm-danger-btn ytm-btn-sm';
+          delBtn.textContent = 'Hapus';
+          delBtn.addEventListener('click', async () => {
+            if (!window.confirm(`Hapus Live Room "${room.room_id}"? Semua pendengar di dalamnya akan kembali ke Mode Solo.`)) {
+              return;
+            }
+            const resp = await adminFetch(`/api/v1/rooms/${encodeURIComponent(room.room_id)}`, {
+              method: 'DELETE'
+            });
+            if (resp && resp.ok) {
+              showToast(`Room "${room.room_id}" dihapus.`, 'success');
+              fetchRoomsList();
+            } else if (resp) {
+              const d = await resp.json().catch(() => ({}));
+              showToast(d.error || 'Gagal menghapus room.', 'error');
+            }
+          });
+          actions.appendChild(delBtn);
+        }
+
+        item.appendChild(meta);
+        item.appendChild(actions);
+        container.appendChild(item);
+      });
+    };
+
+    renderListInto(dom.roomTabList, false);
+    renderListInto(dom.roomModalList, true);
+  }
+
+  function enterLiveRoom(roomName) {
+    const target = (roomName || 'Lobby').trim() || 'Lobby';
+
     if (!state.inRoom) {
       try {
         const soloSnapshot = {
@@ -453,8 +800,6 @@
     state.inRoom = true;
     state.roomId = target;
 
-    const activePin = roomSessionPins.get(target);
-
     if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
       connectWebSocket();
     } else {
@@ -463,14 +808,14 @@
         room_id: state.roomId,
         device_name: state.deviceName,
         arch: state.arch,
-        client_timestamp_ms: Date.now(),
-        pin: activePin || undefined
+        client_timestamp_ms: Date.now()
       });
       sendRapidNtpPings();
     }
 
     loadCustomPlaylists();
     updateRoomModeUI();
+    renderRoomsUI();
   }
 
   function leaveLiveRoomToSolo(silent) {
@@ -478,12 +823,21 @@
       sendWsAction({ action: 'leave_room' });
     }
     state.inRoom = false;
+    state.roomSyncAnchor = null;
+    state.pendingRoomAddTrackIds = [];
+
     if (state.scheduledPlayTimer) {
       clearTimeout(state.scheduledPlayTimer);
       state.scheduledPlayTimer = null;
     }
 
-    // Phase 6 Task 6.2: Restore solo mode playback state from sessionStorage
+    // Stop room audio immediately when leaving room
+    try {
+      state.audioEl.pause();
+    } catch (_) {}
+
+    let restoredTrack = null;
+    let restoredTime = 0;
     try {
       const raw = sessionStorage.getItem(STORAGE_KEY_SOLO_STATE);
       if (raw) {
@@ -494,15 +848,51 @@
           if (saved.loadedTrackId && state.soloQueue[state.soloTrackIndex]) {
             const track = state.soloQueue[state.soloTrackIndex];
             if (track.id === saved.loadedTrackId) {
-              updateNowPlayingBar(track, false);
+              restoredTrack = track;
+              restoredTime = Number(saved.currentTime) || 0;
             }
           }
         }
       }
     } catch (_) {}
 
+    if (restoredTrack) {
+      state.currentTrack = restoredTrack;
+      state.loadedTrackId = restoredTrack.id;
+      const streamUrl = `/api/v1/stream/${encodeURIComponent(restoredTrack.id)}`;
+      if (!state.audioEl.src || !state.audioEl.src.endsWith(streamUrl)) {
+        state.audioEl.src = streamUrl;
+      }
+      const applySeek = () => {
+        if (restoredTime > 0 && Number.isFinite(restoredTime)) {
+          try {
+            state.audioEl.currentTime = restoredTime;
+          } catch (_) {}
+        }
+      };
+      if (state.audioEl.readyState >= 1) {
+        applySeek();
+      } else {
+        state.audioEl.addEventListener('loadedmetadata', applySeek, { once: true });
+      }
+      updateNowPlayingBar(restoredTrack, false);
+    } else {
+      state.currentTrack = null;
+      state.loadedTrackId = null;
+      state.audioEl.removeAttribute('src');
+      dom.progressBufferedBar.style.width = '0%';
+      dom.progressPlayedBar.style.width = '0%';
+      dom.timeCurrent.textContent = '0:00';
+      dom.timeDuration.textContent = '0:00';
+      updateNowPlayingBar(null, false);
+    }
+
     updateRoomModeUI();
-    if (!silent) {
+    renderConnectedUsers([]);
+    renderRoomPlaylistTab();
+    renderRoomsUI();
+
+    if (!silent && !restoredTrack) {
       dom.nowPlayingArtist.textContent = 'Mode Solo Aktif (Mandiri)';
     }
   }
@@ -531,11 +921,10 @@
       dom.listenerCountBadge.textContent = '1';
       dom.headingRoomTab.textContent = 'Mode Solo (Pemutar Mandiri)';
       dom.roomTabModeDesc.textContent =
-        'Anda sedang mendengarkan musik secara mandiri (Solo). Pilih atau ketik nama Room di bawah untuk mulai mendengarkan bersama perangkat lain.';
+        'Anda sedang mendengarkan musik secara mandiri (Solo). Pilih Live Room dari daftar di bawah untuk mulai mendengarkan bersama perangkat lain.';
     }
   }
 
-  // Requirement #2: Auto-exit Room to Solo Mode when closing/hiding Mobile PWA or restarting app
   function bindAutoExitRoomLifecycle() {
     window.addEventListener('pagehide', () => {
       if (state.inRoom) {
@@ -560,7 +949,7 @@
   }
 
   // ==========================================================================
-  // 4. DIRECT HTML5 AUDIO ENGINE (Fixes "Tidak Mengeluarkan Suara Sama Sekali")
+  // 5. DIRECT HTML5 AUDIO ENGINE
   // ==========================================================================
   function playTrackDirectly(track, startSeekSec) {
     if (!track || !track.id) return;
@@ -581,9 +970,16 @@
     }
 
     if (typeof startSeekSec === 'number' && startSeekSec > 0) {
-      try {
-        state.audioEl.currentTime = startSeekSec;
-      } catch (_) {}
+      const applySeek = () => {
+        try {
+          state.audioEl.currentTime = startSeekSec;
+        } catch (_) {}
+      };
+      if (state.audioEl.readyState >= 1) {
+        applySeek();
+      } else {
+        state.audioEl.addEventListener('loadedmetadata', applySeek, { once: true });
+      }
     }
 
     recordTrackToHistory(track);
@@ -604,13 +1000,12 @@
             })
             .catch((err) => {
               state.pendingPlayPromise = null;
-              // Ignore benign AbortError if another track or user action interrupted it
               if (err.name === 'AbortError') {
                 return;
               }
               state.isPlaying = false;
               updateTransportButtonsUI(false);
-              dom.roomErrorText.textContent = `Klik di sini atau tombol Putar (▶) untuk mengaktifkan audio (${err.message}).`;
+              dom.roomErrorText.textContent = `Klik di sini atau tombol Putar untuk mengaktifkan audio (${err.message}).`;
               dom.roomErrorBanner.classList.remove('hidden');
             });
         }
@@ -640,6 +1035,29 @@
     playTrackDirectly(track, 0);
   }
 
+  function addTrackToCurrentRoom(track, btnEl) {
+    if (!track || !track.id) return;
+    if (!state.inRoom) {
+      state.pendingRoomAddTrackIds.push(track.id);
+      enterLiveRoom(state.roomId || 'Lobby');
+    } else if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+      sendWsAction({ action: 'add_track', track_id: track.id });
+    } else {
+      state.pendingRoomAddTrackIds.push(track.id);
+      connectWebSocket();
+    }
+
+    if (btnEl) {
+      btnEl.textContent = 'Ditambahkan';
+      btnEl.disabled = true;
+      setTimeout(() => {
+        btnEl.disabled = false;
+        btnEl.textContent = '+ Room';
+      }, 1500);
+    }
+    showToast(`"${track.title || track.id}" ditambahkan ke Room ${state.roomId || 'Lobby'}.`, 'success');
+  }
+
   function handleUserPlayTrack(track, queueSource) {
     if (Array.isArray(queueSource) && queueSource.length > 0) {
       state.soloQueue = queueSource.slice();
@@ -655,10 +1073,8 @@
       state.soloTrackIndex = 0;
     }
 
-    // Play immediately on local HTML5 audio so user ALWAYS hears sound right away
     playTrackDirectly(track, 0);
 
-    // If currently in Live Room, also sync to room
     if (state.inRoom) {
       const roomIdx = state.roomPlaylist.findIndex((t) => t.id === track.id || t.youtube_id === track.youtube_id);
       if (roomIdx !== -1) {
@@ -667,7 +1083,10 @@
           track_index: roomIdx
         });
       } else {
-        enqueueDownloadToRoom(track, null);
+        sendWsAction({
+          action: 'add_track',
+          track_id: track.id
+        });
       }
     }
   }
@@ -697,9 +1116,19 @@
     } else {
       const lateSec = rawDelayMs < 0 ? Math.abs(rawDelayMs) / 1000 : 0;
       const maxDur = track.duration_sec > 0 ? Math.max(0, track.duration_sec - 0.5) : Infinity;
-      const syncedPos = Math.min(targetSeek + lateSec + (JITTER_BUFFER_MS / 1000), maxDur);
+      const syncedPos = Math.min(targetSeek + lateSec, maxDur);
       playTrackDirectly(track, syncedPos);
     }
+  }
+
+  function refreshLikeButtonState(track) {
+    if (!dom.btnLikeCurrent) return;
+    if (!track) {
+      dom.btnLikeCurrent.textContent = '♡';
+      return;
+    }
+    const isFav = (state.customPlaylists.Favorit || []).some((t) => t.id === track.id);
+    dom.btnLikeCurrent.textContent = isFav ? '♥' : '♡';
   }
 
   function updateNowPlayingBar(track, isPlaying) {
@@ -707,6 +1136,7 @@
       dom.nowPlayingTitle.textContent = 'Pilih lagu di Beranda untuk memutar';
       dom.nowPlayingArtist.textContent = state.inRoom ? `Live Room: ${state.roomId}` : 'Mode Solo Aktif';
       dom.nowPlayingArtwork.src = DEFAULT_ARTWORK_SVG;
+      refreshLikeButtonState(null);
       updateTransportButtonsUI(false);
       return;
     }
@@ -719,25 +1149,20 @@
       dom.timeDuration.textContent = formatSeconds(track.duration_sec);
     }
 
-    const isFav = (state.customPlaylists.Favorit || []).some((t) => t.id === track.id);
-    if (dom.btnLikeCurrent) {
-      dom.btnLikeCurrent.textContent = isFav ? '♥' : '♡';
-    }
+    refreshLikeButtonState(track);
     updateTransportButtonsUI(isPlaying);
 
-    // Media Session API: Update Lock Screen / Notification metadata
     if ('mediaSession' in navigator) {
-      const artworkSrc = track.thumbnail_url || `${window.location.origin}/icon.svg`;
+      const artworkSrc = track.thumbnail_url || DEFAULT_ARTWORK_SVG;
+      const artworkType = track.thumbnail_url ? 'image/jpeg' : 'image/svg+xml';
       navigator.mediaSession.metadata = new MediaMetadata({
         title: track.title || 'Senandung Track',
         artist: track.artist || 'Senandung',
         album: extractAlbumName(track) || 'Senandung Music',
         artwork: [
-          { src: artworkSrc, sizes: '96x96', type: 'image/jpeg' },
-          { src: artworkSrc, sizes: '128x128', type: 'image/jpeg' },
-          { src: artworkSrc, sizes: '192x192', type: 'image/jpeg' },
-          { src: artworkSrc, sizes: '256x256', type: 'image/jpeg' },
-          { src: artworkSrc, sizes: '512x512', type: 'image/jpeg' }
+          { src: artworkSrc, sizes: '96x96', type: artworkType },
+          { src: artworkSrc, sizes: '192x192', type: artworkType },
+          { src: artworkSrc, sizes: '512x512', type: artworkType }
         ]
       });
     }
@@ -830,7 +1255,6 @@
       }
     });
 
-    // Register Media Session API Action Handlers for Lock Screen & Notification Controls
     if ('mediaSession' in navigator) {
       try {
         navigator.mediaSession.setActionHandler('play', () => {
@@ -863,7 +1287,9 @@
           if (state.audioEl.currentTime > 4) {
             state.audioEl.currentTime = 0;
             if (state.inRoom) sendWsAction({ action: 'seek', seek_position_sec: 0 });
-          } else if (!state.inRoom && state.soloQueue.length > 0) {
+          } else if (state.inRoom) {
+            sendWsAction({ action: 'prev_track' });
+          } else if (state.soloQueue.length > 0) {
             playSoloTrackAtIndex(state.soloTrackIndex - 1);
           }
         });
@@ -896,7 +1322,7 @@
   }
 
   // ==========================================================================
-  // 5. BERANDA CATEGORIZATION: a. Album, b. Grup Band, c. History, d. Semua Lagu
+  // 6. BERANDA CATEGORIZATION & PERMANENT TRACK DELETE (ADMIN)
   // ==========================================================================
   function extractAlbumName(track) {
     if (track.file_path && typeof track.file_path === 'string') {
@@ -907,25 +1333,33 @@
           parentFolder &&
           parentFolder !== 'senandung' &&
           parentFolder !== 'tracks' &&
-          parentFolder !== 'hdd1'
+          parentFolder !== 'hdd1' &&
+          parentFolder !== 'Music'
         ) {
           return parentFolder;
         }
       }
     }
-    const cleanArtist = (track.artist || 'Koleksi STB').trim();
-    return cleanArtist === 'Koleksi STB' ? 'Album Koleksi STB' : ` Terbaik ${cleanArtist}`;
+    const cleanArtist = (track.artist || 'Koleksi Lokal').trim();
+    return cleanArtist === 'Koleksi Lokal' || cleanArtist === 'Koleksi STB'
+      ? 'Album Koleksi Lokal'
+      : `Terbaik ${cleanArtist}`;
   }
 
   function extractBandName(track) {
     const rawArtist = (track.artist || '').trim();
-    if (rawArtist && rawArtist !== 'Koleksi STB' && rawArtist !== 'YouTube Music') {
+    if (
+      rawArtist &&
+      rawArtist !== 'Koleksi Lokal' &&
+      rawArtist !== 'Koleksi STB' &&
+      rawArtist !== 'YouTube Music'
+    ) {
       return rawArtist.replace(/\s+Official$/i, '').trim();
     }
     if (track.title && track.title.includes(' - ')) {
       return track.title.split(' - ')[0].trim();
     }
-    return 'Koleksi Band STB';
+    return 'Koleksi Lokal';
   }
 
   function renderHomeCategories() {
@@ -935,7 +1369,6 @@
     renderHomeAllSongsSection();
   }
 
-  // 3.a: Kategori ALBUM
   function renderHomeAlbumsSection() {
     dom.homeAlbumCarousel.innerHTML = '';
     const albumMap = new Map();
@@ -992,7 +1425,7 @@
       playOverlay.type = 'button';
       playOverlay.className = 'ytm-play-overlay-btn';
       playOverlay.setAttribute('aria-label', `Putar Album ${albumTitle}`);
-      playOverlay.innerHTML = `<svg width="38" height="38" viewBox="0 0 24 24" fill="#ffffff"><path d="M8 5v14l11-7L8 5Z"/></svg>`;
+      playOverlay.innerHTML = `<svg width="38" height="38" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true"><path d="M8 5v14l11-7L8 5Z"/></svg>`;
       playOverlay.addEventListener('click', (ev) => {
         ev.stopPropagation();
         handleUserPlayTrack(tracksInAlbum[0], tracksInAlbum);
@@ -1024,7 +1457,6 @@
     });
   }
 
-  // 3.b: Kategori GRUP BAND
   function renderHomeBandsSection() {
     dom.homeBandCarousel.innerHTML = '';
     const bandMap = new Map();
@@ -1094,7 +1526,6 @@
     });
   }
 
-  // 3.c: Kategori HISTORY
   function loadHistoryFromStorage() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY_HISTORY);
@@ -1149,8 +1580,65 @@
     });
   }
 
-  // 3.d: SEMUA LAGU + CARI SATU-SATU LAGU
+  async function deleteTrackPermanently(track) {
+    if (!track || !track.id) return;
+    if (
+      !window.confirm(
+        `Hapus lagu "${track.title}" secara permanen dari penyimpanan disk dan database? Tindakan ini tidak bisa dibatalkan.`
+      )
+    ) {
+      return;
+    }
+
+    const resp = await adminFetch(`/api/v1/tracks/${encodeURIComponent(track.id)}`, {
+      method: 'DELETE'
+    });
+    if (!resp) return;
+
+    if (!resp.ok) {
+      const errData = await resp.json().catch(() => ({}));
+      showToast(errData.error || 'Gagal menghapus lagu dari server.', 'error');
+      return;
+    }
+
+    if (state.loadedTrackId === track.id) {
+      state.audioEl.pause();
+      state.audioEl.removeAttribute('src');
+      state.loadedTrackId = null;
+      state.currentTrack = null;
+      updateNowPlayingBar(null, false);
+    }
+
+    state.libraryTracks = state.libraryTracks.filter((t) => t.id !== track.id);
+    state.soloQueue = state.soloQueue.filter((t) => t.id !== track.id);
+    state.roomPlaylist = state.roomPlaylist.filter((t) => t.id !== track.id);
+    state.playHistory = state.playHistory.filter((t) => t.id !== track.id);
+    try {
+      localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(state.playHistory));
+    } catch (_) {}
+
+    Object.keys(state.customPlaylists).forEach((name) => {
+      state.customPlaylists[name] = (state.customPlaylists[name] || []).filter((t) => t.id !== track.id);
+    });
+    saveCustomPlaylistsLocalCache();
+
+    renderHomeCategories();
+    renderRoomPlaylistTab();
+    if (state.activeTab === 'playlist') renderCustomPlaylistsTab();
+    showToast(`Lagu "${track.title}" dihapus permanen.`, 'success');
+  }
+
   function renderHomeAllSongsSection() {
+    if (dom.libraryLoadingState) {
+      dom.libraryLoadingState.classList.toggle('hidden', !state.libraryLoading);
+    }
+    if (dom.libraryErrorState) {
+      dom.libraryErrorState.classList.toggle('hidden', !state.libraryError);
+      if (dom.libraryErrorText && state.libraryError) {
+        dom.libraryErrorText.textContent = state.libraryError;
+      }
+    }
+
     dom.serverLibraryList.innerHTML = '';
     const kw = (state.localSearchKeyword || '').trim().toLowerCase();
 
@@ -1166,7 +1654,7 @@
     state.filteredLibraryTracks = filtered;
     dom.libraryTotalCount.textContent = `${filtered.length} lagu`;
 
-    if (filtered.length === 0) {
+    if (filtered.length === 0 && !state.libraryLoading) {
       dom.libraryEmptyState.classList.remove('hidden');
       return;
     }
@@ -1177,12 +1665,8 @@
         isActive: state.loadedTrackId === track.id,
         onPlay: () => handleUserPlayTrack(track, filtered),
         onAddPlaylist: () => addTrackToActiveCustomPlaylist(track),
-        onAddRoom: (btnEl) => {
-          if (!state.inRoom) {
-            enterLiveRoom(state.roomId);
-          }
-          enqueueDownloadToRoom(track, btnEl);
-        }
+        onAddRoom: (btnEl) => addTrackToCurrentRoom(track, btnEl),
+        onAdminDelete: state.adminUnlocked ? () => deleteTrackPermanently(track) : null
       });
       dom.serverLibraryList.appendChild(row);
     });
@@ -1236,7 +1720,7 @@
     const btnPlay = document.createElement('button');
     btnPlay.type = 'button';
     btnPlay.className = 'ytm-primary-btn ytm-btn-sm';
-    btnPlay.textContent = opts.isActive && state.isPlaying ? 'Diputar' : '▶ Putar';
+    btnPlay.textContent = opts.isActive && state.isPlaying ? 'Diputar' : 'Putar';
     btnPlay.addEventListener('click', opts.onPlay);
     actions.appendChild(btnPlay);
 
@@ -1247,7 +1731,7 @@
       btnPl.textContent = '+ Playlist';
       btnPl.addEventListener('click', () => {
         opts.onAddPlaylist();
-        btnPl.textContent = '✓ Tersimpan';
+        btnPl.textContent = 'Tersimpan';
         setTimeout(() => {
           btnPl.textContent = '+ Playlist';
         }, 1500);
@@ -1262,6 +1746,15 @@
       btnRoom.textContent = opts.roomActionLabel || '+ Room';
       btnRoom.addEventListener('click', () => opts.onAddRoom(btnRoom));
       actions.appendChild(btnRoom);
+    }
+
+    if (opts.onAdminDelete) {
+      const btnDel = document.createElement('button');
+      btnDel.type = 'button';
+      btnDel.className = 'ytm-danger-btn ytm-btn-sm';
+      btnDel.textContent = 'Hapus Permanen';
+      btnDel.addEventListener('click', opts.onAdminDelete);
+      actions.appendChild(btnDel);
     }
 
     row.appendChild(left);
@@ -1291,8 +1784,7 @@
     playBtn.type = 'button';
     playBtn.className = 'ytm-play-overlay-btn';
     playBtn.setAttribute('aria-label', `Putar ${track.title}`);
-    playBtn.innerHTML = `<svg width="46" height="46" viewBox="0 0 24 24" fill="#ffffff"><path d="M8 5v14l11-7L8 5Z"/></svg>`;
-    playBtn.addEventListener('click', options.onPrimaryClick);
+    playBtn.innerHTML = `<svg width="46" height="46" viewBox="0 0 24 24" fill="#ffffff" aria-hidden="true"><path d="M8 5v14l11-7L8 5Z"/></svg>`;
 
     const badge = document.createElement('span');
     badge.className = 'ytm-card-badge-corner';
@@ -1320,8 +1812,9 @@
     textCol.appendChild(subEl);
     meta.appendChild(textCol);
 
+    let secBtn = null;
     if (options.secondaryLabel && options.onSecondaryClick) {
-      const secBtn = document.createElement('button');
+      secBtn = document.createElement('button');
       secBtn.type = 'button';
       secBtn.className = 'ytm-card-action-btn';
       secBtn.textContent = options.secondaryLabel;
@@ -1332,16 +1825,17 @@
       meta.appendChild(secBtn);
     }
 
+    playBtn.addEventListener('click', () => options.onPrimaryClick(secBtn || playBtn));
+
     card.appendChild(thumbBox);
     card.appendChild(meta);
     return card;
   }
 
   // ==========================================================================
-  // 6. CUSTOM PLAYLISTS TAB (Phase 3: Server-Side Persistence + Fallback)
+  // 7. CUSTOM PLAYLISTS TAB (Clean POST + Admin DELETE)
   // ==========================================================================
   async function loadCustomPlaylists() {
-    // 1. Load local cache first for instant UI response
     try {
       const raw = localStorage.getItem(STORAGE_KEY_CUSTOM_PL);
       if (raw) {
@@ -1355,16 +1849,14 @@
       state.customPlaylists.Favorit = [];
     }
 
-    // 2. Fetch from server REST API
     try {
       const resp = await fetch('/api/v1/playlists');
       if (resp.ok) {
         const data = await resp.json();
         if (data && data.playlists && typeof data.playlists === 'object') {
-          // If server had empty or fewer playlists but localStorage had existing data, trigger one-time migration
           const serverKeys = Object.keys(data.playlists);
           const localKeys = Object.keys(state.customPlaylists);
-          const hasLocalData = localKeys.some(k => (state.customPlaylists[k] || []).length > 0);
+          const hasLocalData = localKeys.some((k) => (state.customPlaylists[k] || []).length > 0);
 
           if (serverKeys.length <= 1 && hasLocalData && (!data.playlists.Favorit || data.playlists.Favorit.length === 0)) {
             await migrateLocalPlaylistsToServer(state.customPlaylists);
@@ -1377,10 +1869,9 @@
           }
         }
       }
-    } catch (_) {
-      // Offline fallback: keep using localStorage
-    }
+    } catch (_) {}
 
+    if (state.currentTrack) refreshLikeButtonState(state.currentTrack);
     if (state.activeTab === 'playlist') {
       renderCustomPlaylistsTab();
     }
@@ -1405,27 +1896,55 @@
     } catch (_) {}
   }
 
-  async function addTrackToActiveCustomPlaylist(track) {
-    const plName = state.activeCustomPlaylistName || 'Favorit';
-    if (!Array.isArray(state.customPlaylists[plName])) {
-      state.customPlaylists[plName] = [];
+  async function addTrackToPlaylist(track, plName) {
+    const targetName = plName || state.activeCustomPlaylistName || 'Favorit';
+    if (!Array.isArray(state.customPlaylists[targetName])) {
+      state.customPlaylists[targetName] = [];
     }
-    if (!state.customPlaylists[plName].some((t) => t.id === track.id)) {
-      state.customPlaylists[plName].push(track);
+    if (!state.customPlaylists[targetName].some((t) => t.id === track.id)) {
+      state.customPlaylists[targetName].push(track);
       saveCustomPlaylistsLocalCache();
       renderCustomPlaylistsTab();
-
-      // Sync to server REST API
       try {
-        await fetch(`/api/v1/playlists/${encodeURIComponent(plName)}/tracks`, {
+        await fetch(`/api/v1/playlists/${encodeURIComponent(targetName)}/tracks`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(track)
         });
       } catch (_) {}
     }
-    if (state.loadedTrackId === track.id && dom.btnLikeCurrent) {
-      dom.btnLikeCurrent.textContent = '♥';
+    refreshLikeButtonState(state.currentTrack);
+  }
+
+  async function removeTrackFromPlaylist(trackId, plName) {
+    const targetName = plName || state.activeCustomPlaylistName || 'Favorit';
+    state.customPlaylists[targetName] = (state.customPlaylists[targetName] || []).filter(
+      (t) => t.id !== trackId
+    );
+    saveCustomPlaylistsLocalCache();
+    renderCustomPlaylistsTab();
+    try {
+      await fetch(
+        `/api/v1/playlists/${encodeURIComponent(targetName)}/tracks/${encodeURIComponent(trackId)}`,
+        { method: 'DELETE' }
+      );
+    } catch (_) {}
+    refreshLikeButtonState(state.currentTrack);
+  }
+
+  async function addTrackToActiveCustomPlaylist(track) {
+    await addTrackToPlaylist(track, state.activeCustomPlaylistName || 'Favorit');
+  }
+
+  async function toggleFavoriteTrack(track) {
+    if (!track || !track.id) return;
+    const isFav = (state.customPlaylists.Favorit || []).some((t) => t.id === track.id);
+    if (isFav) {
+      await removeTrackFromPlaylist(track.id, 'Favorit');
+      showToast(`"${track.title}" dihapus dari Favorit.`, 'info');
+    } else {
+      await addTrackToPlaylist(track, 'Favorit');
+      showToast(`"${track.title}" disimpan ke Favorit.`, 'success');
     }
   }
 
@@ -1437,32 +1956,73 @@
       state.customPlaylists[clean] = [];
       saveCustomPlaylistsLocalCache();
       try {
-        await fetch(`/api/v1/playlists/${encodeURIComponent(clean)}/tracks`, {
+        const resp = await fetch('/api/v1/playlists', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: '__init__',
-            youtube_id: '',
-            title: '',
-            artist: '',
-            duration_sec: 0,
-            thumbnail_url: '',
-            file_path: '',
-            added_by: state.deviceName,
-            added_at_ms: Date.now()
-          })
+          body: JSON.stringify({ name: clean })
         });
-        // Remove dummy init track
-        await fetch(`/api/v1/playlists/${encodeURIComponent(clean)}/tracks/__init__`, { method: 'DELETE' });
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data && data.playlists) {
+            state.customPlaylists = data.playlists;
+            saveCustomPlaylistsLocalCache();
+          }
+        }
       } catch (_) {}
     }
     state.activeCustomPlaylistName = clean;
     switchTab('playlist');
   }
 
+  function updatePlaylistAdminButton() {
+    if (!dom.btnDeleteActivePlaylist) return;
+    if (!state.adminUnlocked) {
+      dom.btnDeleteActivePlaylist.classList.add('hidden');
+      return;
+    }
+    dom.btnDeleteActivePlaylist.classList.remove('hidden');
+    dom.btnDeleteActivePlaylist.textContent =
+      state.activeCustomPlaylistName === 'Favorit' ? 'Kosongkan Favorit' : 'Hapus Playlist';
+  }
+
+  async function deleteActivePlaylistAsAdmin() {
+    const plName = state.activeCustomPlaylistName;
+    if (!plName) return;
+    const msg =
+      plName === 'Favorit'
+        ? 'Kosongkan seluruh lagu di playlist Favorit?'
+        : `Hapus playlist "${plName}" secara permanen?`;
+    if (!window.confirm(msg)) return;
+
+    const resp = await adminFetch(`/api/v1/playlists/${encodeURIComponent(plName)}`, {
+      method: 'DELETE'
+    });
+    if (!resp) return;
+    if (!resp.ok) {
+      const d = await resp.json().catch(() => ({}));
+      showToast(d.error || 'Gagal menghapus playlist.', 'error');
+      return;
+    }
+
+    if (plName === 'Favorit') {
+      state.customPlaylists.Favorit = [];
+      showToast('Playlist Favorit dikosongkan.', 'success');
+    } else {
+      delete state.customPlaylists[plName];
+      state.activeCustomPlaylistName = 'Favorit';
+      showToast(`Playlist "${plName}" dihapus.`, 'success');
+    }
+    saveCustomPlaylistsLocalCache();
+    renderCustomPlaylistsTab();
+    refreshLikeButtonState(state.currentTrack);
+  }
+
   function renderCustomPlaylistsTab() {
     dom.customPlaylistsBar.innerHTML = '';
     const names = Object.keys(state.customPlaylists);
+    if (!names.includes(state.activeCustomPlaylistName)) {
+      state.activeCustomPlaylistName = names[0] || 'Favorit';
+    }
 
     names.forEach((name) => {
       const chip = document.createElement('button');
@@ -1476,7 +2036,11 @@
       dom.customPlaylistsBar.appendChild(chip);
     });
 
-    const tracks = (state.customPlaylists[state.activeCustomPlaylistName] || []).filter(t => t.id !== '__init__');
+    updatePlaylistAdminButton();
+
+    const tracks = (state.customPlaylists[state.activeCustomPlaylistName] || []).filter(
+      (t) => t.id !== '__init__'
+    );
     dom.customPlaylistTracks.innerHTML = '';
 
     if (tracks.length === 0) {
@@ -1489,25 +2053,15 @@
       const row = createSongTableRow(track, idx + 1, {
         isActive: state.loadedTrackId === track.id,
         onPlay: () => handleUserPlayTrack(track, tracks),
-        roomActionLabel: 'Hapus',
-        onAddRoom: async () => {
-          const plName = state.activeCustomPlaylistName;
-          state.customPlaylists[plName] = tracks.filter((t) => t.id !== track.id);
-          saveCustomPlaylistsLocalCache();
-          renderCustomPlaylistsTab();
-          try {
-            await fetch(`/api/v1/playlists/${encodeURIComponent(plName)}/tracks/${encodeURIComponent(track.id)}`, {
-              method: 'DELETE'
-            });
-          } catch (_) {}
-        }
+        roomActionLabel: 'Keluarkan',
+        onAddRoom: () => removeTrackFromPlaylist(track.id, state.activeCustomPlaylistName)
       });
       dom.customPlaylistTracks.appendChild(row);
     });
   }
 
   // ==========================================================================
-  // 7. EKSPLORASI TAB: YOUTUBE & WEB MUSIC SEARCH (Requirement #1.b)
+  // 8. EKSPLORASI TAB & DOWNLOAD QUEUE
   // ==========================================================================
   async function executeExploreSearch(rawQuery) {
     const clean = (rawQuery || '').trim();
@@ -1555,11 +2109,8 @@
           isActive: false,
           cornerBadge: item.duration_label || formatSeconds(item.duration_sec),
           subtitle: `${item.artist} • ${item.views_label || 'YouTube Music'}`,
-          onPrimaryClick: () => {
-            const btn = document.createElement('button');
-            enqueueDownloadToRoom(item, btn);
-          },
-          secondaryLabel: 'Unduh ke STB',
+          onPrimaryClick: (btnEl) => enqueueDownloadToRoom(item, btnEl),
+          secondaryLabel: 'Unduh ke Server',
           onSecondaryClick: (btnEl) => enqueueDownloadToRoom(item, btnEl)
         });
         dom.searchResultsList.appendChild(card);
@@ -1587,27 +2138,37 @@
           artist: item.artist,
           duration_sec: item.duration_sec,
           thumbnail_url: item.thumbnail_url,
-          room_id: state.roomId,
+          room_id: state.inRoom ? state.roomId : null,
           requested_by: state.deviceName
         })
       });
 
       if (resp.ok) {
-        if (btnEl) btnEl.textContent = 'Diantrekan';
+        state.hasActiveDownloads = true;
+        if (btnEl && btnEl.classList.contains('ytm-card-action-btn')) {
+          btnEl.textContent = 'Diantrekan';
+        }
+        if (typeof window.__senandungRefreshDownloads === 'function') {
+          window.__senandungRefreshDownloads();
+        }
       } else if (btnEl) {
         btnEl.disabled = false;
-        btnEl.textContent = 'Coba Lagi';
+        if (btnEl.classList.contains('ytm-card-action-btn')) {
+          btnEl.textContent = 'Coba Lagi';
+        }
       }
     } catch (_) {
       if (btnEl) {
         btnEl.disabled = false;
-        btnEl.textContent = 'Coba Lagi';
+        if (btnEl.classList.contains('ytm-card-action-btn')) {
+          btnEl.textContent = 'Coba Lagi';
+        }
       }
     }
   }
 
   // ==========================================================================
-  // 8. WEBSOCKET LIVE ROOM HANDLER (Only syncs audio when state.inRoom === true)
+  // 9. WEBSOCKET LIVE ROOM HANDLER
   // ==========================================================================
   function connectWebSocket() {
     if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) {
@@ -1622,14 +2183,12 @@
       state.wsConnected = true;
       if (state.inRoom) {
         dom.wsStatusDot.classList.add('online');
-        const activePin = roomSessionPins.get(state.roomId);
         sendWsAction({
           action: 'join_room',
           room_id: state.roomId,
           device_name: state.deviceName,
           arch: state.arch,
-          client_timestamp_ms: Date.now(),
-          pin: activePin || undefined
+          client_timestamp_ms: Date.now()
         });
       }
       sendRapidNtpPings();
@@ -1649,7 +2208,6 @@
     });
   }
 
-  // Phase 2 Task 2.1: Multi-Sample Median NTP Filter
   let ntpSamples = [];
   function sendRapidNtpPings() {
     ntpSamples = [];
@@ -1681,8 +2239,6 @@
       const calculatedOffset = estimatedServerNow - now;
 
       ntpSamples.push(calculatedOffset);
-
-      // Compute median offset when samples are available
       const sorted = ntpSamples.slice().sort((a, b) => a - b);
       const mid = Math.floor(sorted.length / 2);
       state.ntpOffsetMs = sorted.length % 2 === 1
@@ -1703,6 +2259,12 @@
         renderConnectedUsers(data.connected_users || []);
         renderRoomPlaylistTab();
 
+        // Flush any queued room track additions requested while joining
+        if (state.pendingRoomAddTrackIds.length > 0) {
+          const toAdd = state.pendingRoomAddTrackIds.splice(0);
+          toAdd.forEach((tid) => sendWsAction({ action: 'add_track', track_id: tid }));
+        }
+
         if (state.inRoom && state.roomPlaylist[state.roomTrackIndex]) {
           const activeTrack = state.roomPlaylist[state.roomTrackIndex];
           if (data.is_playing) {
@@ -1713,6 +2275,28 @@
               data.seek_position_sec || 0
             );
           } else {
+            try {
+              state.audioEl.pause();
+            } catch (_) {}
+            state.currentTrack = activeTrack;
+            state.loadedTrackId = activeTrack.id;
+            const streamUrl = `/api/v1/stream/${encodeURIComponent(activeTrack.id)}`;
+            if (!state.audioEl.src || !state.audioEl.src.endsWith(streamUrl)) {
+              state.audioEl.src = streamUrl;
+            }
+            const seekPos = typeof data.seek_position_sec === 'number' ? data.seek_position_sec : 0;
+            const applySeek = () => {
+              if (seekPos > 0 && Number.isFinite(seekPos)) {
+                try {
+                  state.audioEl.currentTime = seekPos;
+                } catch (_) {}
+              }
+            };
+            if (state.audioEl.readyState >= 1) {
+              applySeek();
+            } else {
+              state.audioEl.addEventListener('loadedmetadata', applySeek, { once: true });
+            }
             updateNowPlayingBar(activeTrack, false);
           }
         }
@@ -1720,7 +2304,6 @@
       }
 
       case 'playlist_delta': {
-        // Phase 5 Task 5.1: Delta Playlist Updates (>60% bandwidth saving)
         if (typeof data.current_track_index === 'number') {
           state.roomTrackIndex = data.current_track_index;
         }
@@ -1739,7 +2322,6 @@
           state.roomTrackIndex = delta.payload.current_track_index;
         }
         renderRoomPlaylistTab();
-        fetchServerLibrary();
         break;
       }
 
@@ -1747,7 +2329,6 @@
         state.roomPlaylist = Array.isArray(data.playlist) ? data.playlist : [];
         state.roomTrackIndex = typeof data.current_track_index === 'number' ? data.current_track_index : 0;
         renderRoomPlaylistTab();
-        fetchServerLibrary();
         break;
       }
 
@@ -1768,6 +2349,8 @@
           );
         } else {
           state.audioEl.pause();
+          state.currentTrack = activeTrack;
+          state.loadedTrackId = activeTrack.id;
           if (typeof data.seek_position_sec === 'number') {
             try {
               state.audioEl.currentTime = data.seek_position_sec;
@@ -1789,19 +2372,23 @@
       }
 
       case 'server_shutdown': {
-        // Requirement #2: Automatically return to Solo Mode when server restarts or updates
         leaveLiveRoomToSolo(true);
         break;
       }
 
-      case 'join_denied': {
-        // Phase 4: Room PIN rejected
-        leaveLiveRoomToSolo(true);
-        if (dom.roomPinError) {
-          dom.roomPinError.textContent = data.reason || 'PIN Room salah atau akses ditolak.';
-          dom.roomPinError.classList.remove('hidden');
+      case 'room_deleted': {
+        if (state.inRoom && data.room_id === state.roomId) {
+          leaveLiveRoomToSolo(false);
+          showToast(`Room "${data.room_id}" dihapus oleh Admin. Anda kembali ke Mode Solo.`, 'info');
         }
-        dom.roomModalBackdrop.classList.remove('hidden');
+        fetchRoomsList();
+        break;
+      }
+
+      case 'join_denied': {
+        leaveLiveRoomToSolo(true);
+        showToast(data.reason || 'Room tidak ditemukan.', 'error');
+        fetchRoomsList();
         break;
       }
     }
@@ -1854,7 +2441,7 @@
           });
           playTrackDirectly(track, 0);
         },
-        roomActionLabel: 'Hapus',
+        roomActionLabel: 'Keluarkan',
         onAddRoom: () => {
           sendWsAction({
             action: 'remove_track',
@@ -1867,7 +2454,7 @@
   }
 
   // ==========================================================================
-  // Phase 6 Task 6.1: Toast Notification System (Stackable, Auto-Dismiss 5s, Actionable Retry)
+  // 10. TOAST NOTIFICATIONS
   // ==========================================================================
   let toastContainer = null;
   function getToastContainer() {
@@ -1907,6 +2494,7 @@
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'ytm-toast-close-btn';
+    closeBtn.setAttribute('aria-label', 'Tutup notifikasi');
     closeBtn.textContent = '✕';
     closeBtn.addEventListener('click', () => removeToast(toast));
     actionsDiv.appendChild(closeBtn);
@@ -1914,12 +2502,10 @@
     toast.appendChild(actionsDiv);
     container.appendChild(toast);
 
-    // Trigger smooth enter animation
     requestAnimationFrame(() => toast.classList.add('show'));
 
     const duration = options.duration || 5000;
-    const timer = setTimeout(() => removeToast(toast), duration);
-    toast._timer = timer;
+    toast._timer = setTimeout(() => removeToast(toast), duration);
 
     return toast;
   }
@@ -1934,14 +2520,19 @@
   }
 
   function handleDownloadProgressEvent(data) {
+    if (typeof window.__senandungRefreshDownloads === 'function') {
+      window.__senandungRefreshDownloads();
+    }
     if (data.status === 'queued') {
+      state.hasActiveDownloads = true;
       showToast(`Mengantrekan "${data.title}"...`, 'info', { duration: 3000 });
     } else if (data.status === 'downloading') {
-      showToast(`Mengunduh "${data.title}" ke STB...`, 'info', { duration: 4000 });
+      state.hasActiveDownloads = true;
+      showToast(`Mengunduh "${data.title}" ke server...`, 'info', { duration: 4000 });
     } else if (data.status === 'completed') {
       showToast(`"${data.title}" berhasil diunduh dan siap diputar!`, 'success', { duration: 5000 });
       fetchServerLibrary().then(() => {
-        if (!state.isPlaying && data.track) {
+        if (!state.inRoom && !state.isPlaying && data.track) {
           handleUserPlayTrack(data.track, state.libraryTracks);
         }
       });
@@ -1966,7 +2557,7 @@
   }
 
   // ==========================================================================
-  // 9. SERVER API FETCH & VIEWPORT TOGGLE
+  // 11. SERVER API FETCH & VIEWPORT TOGGLE
   // ==========================================================================
   async function fetchServerHealth() {
     try {
@@ -1979,17 +2570,29 @@
   }
 
   async function fetchServerLibrary() {
+    state.libraryLoading = true;
+    state.libraryError = '';
+    renderHomeAllSongsSection();
+
     try {
       const resp = await fetch('/api/v1/tracks');
-      if (!resp.ok) return;
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
       const data = await resp.json();
       const tracks = Array.isArray(data.tracks) ? data.tracks : [];
       state.libraryTracks = tracks;
+      state.libraryLoading = false;
+      state.libraryError = '';
       if (!state.soloQueue.length && tracks.length > 0) {
         state.soloQueue = tracks.slice();
       }
       renderHomeCategories();
-    } catch (_) {}
+    } catch (err) {
+      state.libraryLoading = false;
+      state.libraryError = `Gagal memindai koleksi lagu: ${err.message}`;
+      renderHomeAllSongsSection();
+    }
   }
 
   function applyViewMode(mode) {
@@ -2018,7 +2621,7 @@
   }
 
   // ==========================================================================
-  // 10. UI EVENT BINDINGS
+  // 12. UI EVENT BINDINGS
   // ==========================================================================
   function bindUiControls() {
     dom.btnSidebarToggle.addEventListener('click', () => {
@@ -2041,7 +2644,6 @@
       applyViewMode(next);
     });
 
-    // 4 Left Sidebar Tabs
     document.querySelectorAll('.ytm-nav-item').forEach((btn) => {
       btn.addEventListener('click', () => {
         const tab = btn.getAttribute('data-tab') || 'beranda';
@@ -2049,7 +2651,6 @@
       });
     });
 
-    // Beranda Category Filter Chips
     document.querySelectorAll('[data-home-filter]').forEach((chip) => {
       chip.addEventListener('click', () => {
         document.querySelectorAll('[data-home-filter]').forEach((c) => c.classList.remove('active'));
@@ -2070,7 +2671,6 @@
       });
     });
 
-    // Beranda Local One-by-One Song Search (Requirement #3.d)
     dom.localSongFilterInput.addEventListener('input', () => {
       state.localSearchKeyword = dom.localSongFilterInput.value;
       renderHomeAllSongsSection();
@@ -2100,7 +2700,6 @@
 
     dom.btnRefreshLibrary.addEventListener('click', fetchServerLibrary);
 
-    // Audio Error Banner & Retry Button (Instantly unlocks and plays on click)
     const handleRetryAudio = () => {
       dom.roomErrorBanner.classList.add('hidden');
       state.audioUnlocked = true;
@@ -2126,7 +2725,6 @@
       dom.roomErrorBanner.addEventListener('click', handleRetryAudio);
     }
 
-    // Topbar & Eksplorasi Search Forms
     dom.searchInput.addEventListener('input', () => {
       dom.btnSearchClear.classList.toggle('hidden', !dom.searchInput.value.trim());
     });
@@ -2157,17 +2755,23 @@
       });
     });
 
-    // Playlist Tab Controls
     dom.btnNewCustomPlaylist.addEventListener('click', createNewCustomPlaylistPrompt);
     dom.btnCreatePlaylistMain.addEventListener('click', createNewCustomPlaylistPrompt);
-    dom.btnLikeCurrent.addEventListener('click', () => {
-      const currentTrack = state.soloQueue[state.soloTrackIndex] || state.libraryTracks[0];
-      if (currentTrack) {
-        addTrackToActiveCustomPlaylist(currentTrack);
+    if (dom.btnDeleteActivePlaylist) {
+      dom.btnDeleteActivePlaylist.addEventListener('click', deleteActivePlaylistAsAdmin);
+    }
+
+    dom.btnLikeCurrent.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const activeTrack =
+        state.currentTrack ||
+        (state.inRoom ? state.roomPlaylist[state.roomTrackIndex] : state.soloQueue[state.soloTrackIndex]) ||
+        state.libraryTracks[0];
+      if (activeTrack) {
+        toggleFavoriteTrack(activeTrack);
       }
     });
 
-    // Carousel Left/Right Arrows
     document.querySelectorAll('.ytm-arrow-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const targetId = btn.getAttribute('data-scroll-target');
@@ -2179,12 +2783,13 @@
       });
     });
 
-    // Transport Controls (Direct HTML5 Audio + Room Sync)
     dom.btnPrevTrack.addEventListener('click', () => {
       if (state.audioEl.currentTime > 4) {
         state.audioEl.currentTime = 0;
         if (state.inRoom) sendWsAction({ action: 'seek', seek_position_sec: 0 });
-      } else if (!state.inRoom && state.soloQueue.length > 0) {
+      } else if (state.inRoom) {
+        sendWsAction({ action: 'prev_track' });
+      } else if (state.soloQueue.length > 0) {
         playSoloTrackAtIndex(state.soloTrackIndex - 1);
       }
     });
@@ -2207,8 +2812,12 @@
           });
         }
       } else {
-        state.audioEl.muted = false;
-        state.audioEl.play().catch(() => {});
+        if (!state.audioEl.src && state.currentTrack) {
+          playTrackDirectly(state.currentTrack, 0);
+        } else {
+          state.audioEl.muted = false;
+          state.audioEl.play().catch(() => {});
+        }
         if (state.inRoom) {
           sendWsAction({
             action: 'play',
@@ -2264,7 +2873,6 @@
       }
     });
 
-    // Value-Add Feature #6: Sleep Timer (Off -> 15m -> 30m -> 60m)
     dom.btnSleepTimer.addEventListener('click', () => {
       const cycle = [0, 15, 30, 60];
       const nextIdx = (cycle.indexOf(state.sleepTimerMinutes) + 1) % cycle.length;
@@ -2290,13 +2898,10 @@
       }
     });
 
-    // Requirement #2: Cast Button, Topbar Leave Room Button, and Room Tab Controls
+    // Room Modal & Tab Controls
     const openRoomModal = () => {
-      dom.roomInput.value = state.roomId;
-      if (dom.roomPinInput) dom.roomPinInput.value = '';
-      if (dom.roomPinError) dom.roomPinError.classList.add('hidden');
+      fetchRoomsList();
       dom.roomModalBackdrop.classList.remove('hidden');
-      dom.roomInput.focus();
     };
     const closeRoomModal = () => {
       dom.roomModalBackdrop.classList.add('hidden');
@@ -2308,6 +2913,15 @@
     dom.roomModalBackdrop.addEventListener('click', (ev) => {
       if (ev.target === dom.roomModalBackdrop) closeRoomModal();
     });
+    if (dom.btnModalGotoRoomTab) {
+      dom.btnModalGotoRoomTab.addEventListener('click', () => {
+        closeRoomModal();
+        switchTab('room');
+      });
+    }
+    if (dom.btnRefreshRooms) {
+      dom.btnRefreshRooms.addEventListener('click', fetchRoomsList);
+    }
 
     dom.btnTopbarLeaveRoom.addEventListener('click', () => leaveLiveRoomToSolo(false));
     dom.btnRoomTabLeave.addEventListener('click', () => leaveLiveRoomToSolo(false));
@@ -2316,32 +2930,213 @@
       closeRoomModal();
     });
 
-    document.querySelectorAll('.quick-room-chip').forEach((chip) => {
-      chip.addEventListener('click', () => {
-        const target = chip.getAttribute('data-room') || 'Lobby';
-        dom.roomInput.value = target;
-        dom.roomTabInlineInput.value = target;
-        const pin = dom.roomPinInput ? dom.roomPinInput.value.trim() : '';
-        enterLiveRoom(target, pin);
-        closeRoomModal();
-        switchTab('room');
+    if (dom.roomCreateForm) {
+      dom.roomCreateForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const name = dom.roomCreateInput.value.trim();
+        if (!name) return;
+        const resp = await adminFetch('/api/v1/rooms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ room_id: name })
+        });
+        if (!resp) return;
+        if (resp.ok) {
+          dom.roomCreateInput.value = '';
+          showToast(`Live Room "${name}" berhasil dibuat.`, 'success');
+          fetchRoomsList();
+        } else {
+          const d = await resp.json().catch(() => ({}));
+          showToast(d.error || 'Gagal membuat room.', 'error');
+        }
       });
-    });
+    }
 
-    dom.btnJoinRoom.addEventListener('click', () => {
-      const target = dom.roomInput.value.trim() || 'Lobby';
-      const pin = dom.roomPinInput ? dom.roomPinInput.value.trim() : '';
-      enterLiveRoom(target, pin);
-      closeRoomModal();
-      switchTab('room');
-    });
+    // Admin Modal Controls
+    if (dom.btnAdminModal) {
+      dom.btnAdminModal.addEventListener('click', () => openAdminModal());
+    }
+    if (dom.btnCloseAdminModal) {
+      dom.btnCloseAdminModal.addEventListener('click', closeAdminModal);
+    }
+    if (dom.adminModalBackdrop) {
+      dom.adminModalBackdrop.addEventListener('click', (ev) => {
+        if (ev.target === dom.adminModalBackdrop) closeAdminModal();
+      });
+    }
 
-    dom.btnRoomTabInlineSubmit.addEventListener('click', () => {
-      const target = dom.roomTabInlineInput.value.trim() || 'Lobby';
-      enterLiveRoom(target);
-    });
+    if (dom.adminSetupForm) {
+      dom.adminSetupForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        showAdminFeedback('');
+        const pin = dom.adminSetupPin.value.trim();
+        const confirm = dom.adminSetupConfirm.value.trim();
+        const questionId = dom.adminSetupQuestion.value;
+        const answer = dom.adminSetupAnswer.value.trim();
 
-    // Requirement #4: Selectable Avatar & Auto-Save Device Modal
+        if (pin !== confirm) {
+          showAdminFeedback('Konfirmasi Admin PIN tidak cocok.', false);
+          return;
+        }
+        try {
+          const resp = await fetch('/api/v1/admin/setup', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pin, question_id: questionId, answer })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            showAdminFeedback(data.error || 'Gagal menyimpan setup Admin.', false);
+            return;
+          }
+          dom.adminSetupForm.reset();
+          await fetchAdminStatus();
+          setAdminSessionUnlocked(pin);
+          switchAdminModalView('panel');
+          showAdminFeedback('Admin PIN & pertanyaan keamanan berhasil disimpan.', true);
+          showToast('Mode Admin aktif.', 'success');
+        } catch (err) {
+          showAdminFeedback(`Kesalahan jaringan: ${err.message}`, false);
+        }
+      });
+    }
+
+    if (dom.adminUnlockForm) {
+      dom.adminUnlockForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        showAdminFeedback('');
+        const pin = dom.adminUnlockPin.value.trim();
+        if (!pin) return;
+        try {
+          const resp = await fetch('/api/v1/admin/verify', {
+            method: 'POST',
+            headers: { 'X-Admin-Pin': pin }
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            showAdminFeedback(data.error || 'Admin PIN salah.', false);
+            return;
+          }
+          dom.adminUnlockForm.reset();
+          state.adminStatus.configured = true;
+          state.adminStatus.has_recovery = Boolean(data.has_recovery);
+          setAdminSessionUnlocked(pin);
+          switchAdminModalView('panel');
+          showAdminFeedback('Mode Admin berhasil dibuka.', true);
+        } catch (err) {
+          showAdminFeedback(`Kesalahan jaringan: ${err.message}`, false);
+        }
+      });
+    }
+
+    if (dom.btnAdminForgot) {
+      dom.btnAdminForgot.addEventListener('click', async () => {
+        showAdminFeedback('');
+        await fetchAdminStatus();
+        switchAdminModalView('forgot');
+      });
+    }
+
+    if (dom.btnAdminForgotBack) {
+      dom.btnAdminForgotBack.addEventListener('click', () => {
+        showAdminFeedback('');
+        switchAdminModalView('unlock');
+      });
+    }
+
+    if (dom.adminForgotForm) {
+      dom.adminForgotForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        showAdminFeedback('');
+        const answer = dom.adminForgotAnswer.value.trim();
+        const newPin = dom.adminForgotNewPin.value.trim();
+        const confirmPin = dom.adminForgotConfirmPin.value.trim();
+        if (newPin !== confirmPin) {
+          showAdminFeedback('Konfirmasi Admin PIN baru tidak cocok.', false);
+          return;
+        }
+        try {
+          const resp = await fetch('/api/v1/admin/reset-pin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ answer, new_pin: newPin })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            showAdminFeedback(data.error || 'Gagal mereset Admin PIN.', false);
+            return;
+          }
+          dom.adminForgotForm.reset();
+          setAdminSessionUnlocked(newPin);
+          switchAdminModalView('panel');
+          showAdminFeedback('Admin PIN berhasil direset dan Mode Admin aktif.', true);
+          showToast('Admin PIN berhasil direset.', 'success');
+        } catch (err) {
+          showAdminFeedback(`Kesalahan jaringan: ${err.message}`, false);
+        }
+      });
+    }
+
+    if (dom.adminRecoverySetupForm) {
+      dom.adminRecoverySetupForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        showAdminFeedback('');
+        const questionId = dom.adminRecoveryQuestion.value;
+        const answer = dom.adminRecoveryAnswer.value.trim();
+        const resp = await adminFetch('/api/v1/admin/recovery-setup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question_id: questionId, answer })
+        });
+        if (!resp) return;
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          showAdminFeedback(data.error || 'Gagal menyimpan pertanyaan keamanan.', false);
+          return;
+        }
+        dom.adminRecoverySetupForm.reset();
+        await fetchAdminStatus();
+        switchAdminModalView('panel');
+        showAdminFeedback('Pertanyaan keamanan berhasil disimpan.', true);
+      });
+    }
+
+    if (dom.adminChangePinForm) {
+      dom.adminChangePinForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        showAdminFeedback('');
+        const newPin = dom.adminChangeNewPin.value.trim();
+        const confirmPin = dom.adminChangeConfirmPin.value.trim();
+        if (newPin !== confirmPin) {
+          showAdminFeedback('Konfirmasi Admin PIN baru tidak cocok.', false);
+          return;
+        }
+        const resp = await adminFetch('/api/v1/admin/change-pin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ new_pin: newPin })
+        });
+        if (!resp) return;
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          showAdminFeedback(data.error || 'Gagal mengubah Admin PIN.', false);
+          return;
+        }
+        dom.adminChangePinForm.reset();
+        setAdminSessionUnlocked(newPin);
+        showAdminFeedback('Admin PIN berhasil diperbarui.', true);
+      });
+    }
+
+    if (dom.btnAdminLock) {
+      dom.btnAdminLock.addEventListener('click', () => {
+        lockAdminSession();
+        closeAdminModal();
+        showToast('Mode Admin dikunci.', 'info');
+      });
+    }
+
+    // Device Avatar & Name Modal
     const openDeviceModal = () => {
       dom.deviceNameInput.value = state.deviceName;
       renderSelectableAvatarGrid();
@@ -2398,6 +3193,15 @@
       if (ev.key === 'Escape') {
         if (!dom.deviceModalBackdrop.classList.contains('hidden')) closeDeviceModal();
         if (!dom.roomModalBackdrop.classList.contains('hidden')) closeRoomModal();
+        if (dom.adminModalBackdrop && !dom.adminModalBackdrop.classList.contains('hidden')) {
+          closeAdminModal();
+        }
+        if (dom.npModal && !dom.npModal.classList.contains('hidden')) {
+          dom.npModal.classList.add('hidden');
+        }
+        if (dom.roomAddMusicModal && !dom.roomAddMusicModal.classList.contains('hidden')) {
+          dom.roomAddMusicModal.classList.add('hidden');
+        }
       }
     });
   }
@@ -2409,14 +3213,19 @@
     return `${m}:${s < 10 ? '0' : ''}${s}`;
   }
 
+  // ==========================================================================
+  // 13. DRIFT CORRECTION, DOWNLOAD QUEUE POPOVER & NOW PLAYING MODAL
+  // ==========================================================================
   function initBetaEnhancements() {
-    // 1. Continuous Room-mode second-by-second drift correction
     setInterval(() => {
       if (!state.inRoom || !state.audioEl || state.audioEl.paused || !state.roomSyncAnchor) return;
       const anchor = state.roomSyncAnchor;
       if (state.loadedTrackId !== anchor.trackId) return;
       const serverNow = Date.now() + (state.ntpOffsetMs || 0);
-      const expectedSec = anchor.seekPositionSec + Math.max(0, (serverNow - anchor.playTimestamp) / 1000);
+      let expectedSec = anchor.seekPositionSec + Math.max(0, (serverNow - anchor.playTimestamp) / 1000);
+      if (Number.isFinite(state.audioEl.duration) && state.audioEl.duration > 0.5) {
+        expectedSec = Math.min(expectedSec, state.audioEl.duration - 0.3);
+      }
       const actualSec = state.audioEl.currentTime || 0;
       if (Number.isFinite(expectedSec) && Math.abs(actualSec - expectedSec) > 0.4) {
         try {
@@ -2425,36 +3234,22 @@
       }
     }, 2000);
 
-    // 2. Eksplorasi Download Queue Popover
     const dlBtn = document.getElementById('btn-explore-dl-queue');
     const dlPanel = document.getElementById('explore-dl-queue-panel');
     const dlBadge = document.getElementById('explore-dl-badge');
     const dlSummary = document.getElementById('explore-dl-summary');
     const dlList = document.getElementById('explore-dl-list');
 
-    if (dlBtn && dlPanel) {
-      dlBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isHidden = dlPanel.classList.toggle('hidden');
-        dlBtn.setAttribute('aria-expanded', String(!isHidden));
-      });
-      document.addEventListener('click', (e) => {
-        if (!dlPanel.contains(e.target) && e.target !== dlBtn) {
-          dlPanel.classList.add('hidden');
-          dlBtn.setAttribute('aria-expanded', 'false');
-        }
-      });
-    }
-
-    // Poll download queue status when Eksplorasi tab is active
     async function refreshDownloadQueueUI() {
-      if (!dlList || !dlSummary || !dlBadge) return;
+      if (!dlList || !dlSummary || !dlBadge || !dlBtn) return;
       try {
         const res = await fetch('/api/v1/downloads');
         if (!res.ok) return;
         const jobs = await res.json();
         const list = Array.isArray(jobs) ? jobs : (jobs.jobs || []);
         const active = list.filter((j) => j.status === 'downloading' || j.status === 'queued' || j.status === 'pending');
+        state.hasActiveDownloads = active.length > 0;
+
         if (active.length > 0) {
           dlBadge.textContent = String(active.length);
           dlBadge.classList.remove('hidden');
@@ -2477,11 +3272,15 @@
             item.className = 'ytm-dl-item';
             const title = document.createElement('div');
             title.className = 'ytm-dl-item-title';
-            title.textContent = job.title || job.video_id || 'Unduhan YouTube';
+            title.textContent = job.title || job.youtube_id || 'Unduhan YouTube';
             const st = document.createElement('div');
             st.className = 'ytm-dl-item-status';
-            const pct = typeof job.progress_pct === 'number' ? `${Math.round(job.progress_pct)}%` : '';
-            st.innerHTML = `<span>${job.status || 'queued'}</span><span>${pct}</span>`;
+            const labelSpan = document.createElement('span');
+            labelSpan.textContent = job.status || 'queued';
+            const idSpan = document.createElement('span');
+            idSpan.textContent = job.room_id ? `Room ${job.room_id}` : 'Mode Solo';
+            st.appendChild(labelSpan);
+            st.appendChild(idSpan);
             item.appendChild(title);
             item.appendChild(st);
             dlList.appendChild(item);
@@ -2489,12 +3288,36 @@
         }
       } catch (_) {}
     }
-    setInterval(refreshDownloadQueueUI, 4000);
+
+    window.__senandungRefreshDownloads = refreshDownloadQueueUI;
+
+    if (dlBtn && dlPanel) {
+      dlBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isHidden = dlPanel.classList.toggle('hidden');
+        state.downloadPanelOpen = !isHidden;
+        dlBtn.setAttribute('aria-expanded', String(!isHidden));
+        if (!isHidden) refreshDownloadQueueUI();
+      });
+      document.addEventListener('click', (e) => {
+        if (!dlPanel.contains(e.target) && !dlBtn.contains(e.target)) {
+          dlPanel.classList.add('hidden');
+          state.downloadPanelOpen = false;
+          dlBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+
+    setInterval(() => {
+      if (state.activeTab === 'eksplorasi' && (state.downloadPanelOpen || state.hasActiveDownloads)) {
+        refreshDownloadQueueUI();
+      }
+    }, 4000);
     refreshDownloadQueueUI();
 
-    // 3. Now Playing Full Modal (clicking bottom player bar)
-    const playerNow = document.querySelector('.ytm-player-now');
-    const npModal = document.getElementById('now-playing-modal');
+    // Now Playing Full Modal (Fixed selector & button references)
+    const playerTrigger = dom.playerNowTrigger;
+    const npModal = dom.npModal;
     const btnCloseNp = document.getElementById('btn-close-np-modal');
     const npArt = document.getElementById('np-modal-art');
     const npTitle = document.getElementById('np-modal-title');
@@ -2517,24 +3340,36 @@
 
     function syncNpModal() {
       if (!npModal || npModal.classList.contains('hidden')) return;
-      const track = (state.inRoom
-        ? state.roomPlaylist[state.roomTrackIndex]
-        : state.soloQueue[state.soloTrackIndex]) || state.libraryTracks.find((t) => t.id === state.loadedTrackId);
+      const track =
+        state.currentTrack ||
+        (state.inRoom ? state.roomPlaylist[state.roomTrackIndex] : state.soloQueue[state.soloTrackIndex]) ||
+        state.libraryTracks.find((t) => t.id === state.loadedTrackId);
       if (track) {
         if (npTitle) npTitle.textContent = track.title || 'Tanpa Judul';
         if (npArtist) npArtist.textContent = track.artist || 'Artis Tidak Diketahui';
         if (npArt) {
           npArt.src = track.thumbnail_url || DEFAULT_ARTWORK_SVG;
+          npArt.onerror = () => {
+            npArt.src = DEFAULT_ARTWORK_SVG;
+          };
           npArt.classList.toggle('playing', state.audioEl && !state.audioEl.paused);
         }
         if (npMeta) {
-          const durStr = track.duration_sec ? formatSeconds(track.duration_sec) : '--:--';
-          npMeta.innerHTML = `
-            <div><strong>Durasi:</strong> ${durStr}</div>
-            <div><strong>Mode:</strong> ${state.inRoom ? `Room ${state.roomId}` : 'Mode Solo'}</div>
-            <div><strong>Sumber:</strong> ${track.youtube_id ? 'YouTube / STB' : 'Lokal HDD'}</div>
-            <div><strong>Status:</strong> ${state.audioEl && !state.audioEl.paused ? 'Memutar' : 'Jeda'}</div>
-          `;
+          npMeta.innerHTML = '';
+          const entries = [
+            ['Durasi', track.duration_sec ? formatSeconds(track.duration_sec) : '--:--'],
+            ['Mode', state.inRoom ? `Room ${state.roomId}` : 'Mode Solo'],
+            ['Sumber', track.youtube_id && !String(track.youtube_id).startsWith('local_') ? 'YouTube / Lokal' : 'Koleksi Lokal'],
+            ['Status', state.audioEl && !state.audioEl.paused ? 'Memutar' : 'Jeda']
+          ];
+          entries.forEach(([k, v]) => {
+            const div = document.createElement('div');
+            const b = document.createElement('strong');
+            b.textContent = `${k}: `;
+            div.appendChild(b);
+            div.appendChild(document.createTextNode(v));
+            npMeta.appendChild(div);
+          });
         }
       }
       if (npMode) npMode.textContent = state.inRoom ? `Live Room: ${state.roomId}` : 'Mode Solo';
@@ -2550,14 +3385,30 @@
         if (npCur) npCur.textContent = formatSeconds(cur);
         if (npDur) npDur.textContent = formatSeconds(dur);
       }
-      if (npShuffle) npShuffle.style.color = state.shuffleEnabled ? '#ff0033' : '';
-      if (npRepeat) npRepeat.style.color = state.repeatMode !== 'off' ? '#ff0033' : '';
+      if (npShuffle) {
+        npShuffle.style.color = state.shuffleEnabled ? '#ff6b81' : '';
+        npShuffle.title = state.shuffleEnabled ? 'Shuffle: Aktif' : 'Shuffle: Mati';
+      }
+      if (npRepeat) {
+        npRepeat.style.color = state.repeatMode === 'one' ? '#ff6b81' : '';
+        npRepeat.title = state.repeatMode === 'one' ? 'Repeat: 1 Lagu' : 'Repeat: Semua';
+      }
     }
 
-    if (playerNow && npModal) {
-      playerNow.addEventListener('click', () => {
+    if (playerTrigger && npModal) {
+      const openNp = (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest('#btn-like-current')) {
+          return;
+        }
         npModal.classList.remove('hidden');
         syncNpModal();
+      };
+      playerTrigger.addEventListener('click', openNp);
+      playerTrigger.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          openNp(ev);
+        }
       });
     }
     if (btnCloseNp && npModal) {
@@ -2566,11 +3417,36 @@
         if (e.target === npModal) npModal.classList.add('hidden');
       });
     }
-    if (npPlayBtn && dom.btnPlayPause) npPlayBtn.addEventListener('click', () => { dom.btnPlayPause.click(); setTimeout(syncNpModal, 80); });
-    if (npPrev && dom.btnPrev) npPrev.addEventListener('click', () => { dom.btnPrev.click(); setTimeout(syncNpModal, 120); });
-    if (npNext && dom.btnNext) npNext.addEventListener('click', () => { dom.btnNext.click(); setTimeout(syncNpModal, 120); });
-    if (npShuffle && dom.btnShuffle) npShuffle.addEventListener('click', () => { dom.btnShuffle.click(); setTimeout(syncNpModal, 50); });
-    if (npRepeat && dom.btnRepeat) npRepeat.addEventListener('click', () => { dom.btnRepeat.click(); setTimeout(syncNpModal, 50); });
+    if (npPlayBtn && dom.btnPlayToggle) {
+      npPlayBtn.addEventListener('click', () => {
+        dom.btnPlayToggle.click();
+        setTimeout(syncNpModal, 80);
+      });
+    }
+    if (npPrev && dom.btnPrevTrack) {
+      npPrev.addEventListener('click', () => {
+        dom.btnPrevTrack.click();
+        setTimeout(syncNpModal, 120);
+      });
+    }
+    if (npNext && dom.btnNextTrack) {
+      npNext.addEventListener('click', () => {
+        dom.btnNextTrack.click();
+        setTimeout(syncNpModal, 120);
+      });
+    }
+    if (npShuffle && dom.btnShuffleToggle) {
+      npShuffle.addEventListener('click', () => {
+        dom.btnShuffleToggle.click();
+        setTimeout(syncNpModal, 50);
+      });
+    }
+    if (npRepeat && dom.btnRepeatToggle) {
+      npRepeat.addEventListener('click', () => {
+        dom.btnRepeatToggle.click();
+        setTimeout(syncNpModal, 50);
+      });
+    }
     if (npSeek) {
       npSeek.addEventListener('input', () => {
         if (state.audioEl && Number.isFinite(state.audioEl.duration) && state.audioEl.duration > 0) {
@@ -2587,7 +3463,7 @@
         if (!hidden && npLyrics) {
           const t = npTitle ? npTitle.textContent : '';
           const a = npArtist ? npArtist.textContent : '';
-          npLyrics.textContent = `Lirik untuk "${t}" (${a}) belum tersedia secara offline di STB.\nGunakan tab Eksplorasi -> Lirik & Karaoke untuk mencari versi lirik lagu ini.`;
+          npLyrics.textContent = `Lirik untuk "${t}" (${a}) belum tersedia secara offline di server.\nGunakan tab Eksplorasi > Lirik & Karaoke untuk mencari versi lirik lagu ini.`;
         }
       });
     }
@@ -2600,7 +3476,7 @@
 
   function initRoomAddMusicModal() {
     const btnOpen = document.getElementById('btn-room-add-music');
-    const modal = document.getElementById('room-add-music-modal');
+    const modal = dom.roomAddMusicModal;
     const btnClose = document.getElementById('btn-close-room-add-music');
     const searchInput = document.getElementById('room-add-music-search');
     const listEl = document.getElementById('room-add-music-list');
@@ -2622,27 +3498,28 @@
       }
       tracks.slice(0, 50).forEach((track) => {
         const row = document.createElement('div');
-        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,0.05);';
+        row.className = 'ytm-room-add-row';
+
         const info = document.createElement('div');
-        info.style.cssText = 'min-width:0;flex:1;';
+        info.className = 'ytm-room-add-info';
+
         const title = document.createElement('div');
-        title.style.cssText = 'font-size:0.9rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+        title.className = 'ytm-room-add-name';
         title.textContent = track.title || track.id;
+
         const artist = document.createElement('div');
         artist.className = 'ytm-muted-sm';
-        artist.textContent = track.artist || 'Unknown';
+        artist.textContent = track.artist || 'Koleksi Lokal';
+
         info.appendChild(title);
         info.appendChild(artist);
 
         const addBtn = document.createElement('button');
         addBtn.type = 'button';
-        addBtn.className = 'ytm-pill-btn';
+        addBtn.className = 'ytm-pill-btn ytm-btn-sm';
         addBtn.textContent = '+ Room';
         addBtn.addEventListener('click', () => {
-          sendWsMessage({ type: 'AddTrack', track_id: track.id });
-          addBtn.textContent = 'Ditambahkan';
-          addBtn.disabled = true;
-          showToast(`"${track.title || track.id}" ditambahkan ke Room`, 'success');
+          addTrackToCurrentRoom(track, addBtn);
         });
 
         row.appendChild(info);
@@ -2655,6 +3532,7 @@
       if (searchInput) searchInput.value = '';
       renderList('');
       modal.classList.remove('hidden');
+      if (searchInput) searchInput.focus();
     });
     if (btnClose) btnClose.addEventListener('click', () => modal.classList.add('hidden'));
     modal.addEventListener('click', (e) => {
@@ -2666,7 +3544,7 @@
   }
 
   function init() {
-    registerServiceWorker();
+    cleanupLegacyServiceWorkers();
     initDeviceProfileAndAvatar();
     initViewMode();
     loadHistoryFromStorage();
@@ -2679,6 +3557,8 @@
     initRoomAddMusicModal();
     fetchServerHealth();
     fetchServerLibrary();
+    fetchRoomsList();
+    fetchAdminStatus().then(() => restoreAdminSession());
     connectWebSocket();
   }
 

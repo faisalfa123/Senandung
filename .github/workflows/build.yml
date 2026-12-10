@@ -1,4 +1,4 @@
-name: Build & Release (Rust Multi-Arch)
+name: Build & Release (Native Linux Multi-Arch)
 
 on:
   push:
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Multi-Arch Rust Binaries & Mastermind Assets
+    name: Test & Build Multi-Arch Native Linux Binaries
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -30,6 +30,9 @@ jobs:
         with:
           targets: x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu,armv7-unknown-linux-gnueabihf
 
+      - name: Run Unit & Integration Tests
+        run: cargo test
+
       - name: Configure Cargo Cross-Linkers
         run: |
           mkdir -p ~/.cargo
@@ -44,11 +47,11 @@ jobs:
       - name: Build Multi-Arch Binaries (x86_64, arm64, armv7l)
         run: |
           mkdir -p dist
-          # 1. x86_64
+          # 1. x86_64 (Linux PC / Server)
           cargo build --release --target x86_64-unknown-linux-gnu
           cp target/x86_64-unknown-linux-gnu/release/senandung dist/senandung-linux-x86_64
 
-          # 2. ARM64 (Mastermind Required Asset: STB HG680P / Odroid C2)
+          # 2. ARM64 (STB HG680P / Odroid C2 / Raspberry Pi 64-bit)
           cargo build --release --target aarch64-unknown-linux-gnu
           cp target/aarch64-unknown-linux-gnu/release/senandung dist/senandung-linux-arm64
           cp dist/senandung-linux-arm64 dist/senandung-linux-aarch64
@@ -73,7 +76,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v3.2.3' }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v3.3.0' }}
           files: |
             dist/senandung-linux-arm64
             dist/senandung-linux-aarch64

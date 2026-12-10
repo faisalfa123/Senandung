@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
@@ -7,11 +8,11 @@ use axum::{
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
-use tokio::sync::mpsc;
+use tokio::sync::{broadcast, mpsc};
 use uuid::Uuid;
 
 use crate::core::state::{
-    verify_room_pin, AppState, DeviceInfo, PlaylistDelta, RoomBroadcastEvent, DEFAULT_ROOM_ID,
+    AppState, DeviceInfo, PlaylistDelta, RoomBroadcastEvent, RoomHandle, DEFAULT_ROOM_ID,
 };
 use crate::core::sync::{
     calculate_ntp_offset, calculate_ntp_offset_median, current_epoch_ms,
@@ -27,7 +28,6 @@ pub enum ClientWsAction {
         device_name: Option<String>,
         arch: Option<String>,
         client_timestamp_ms: Option<u64>,
-        pin: Option<String>,
     },
     #[serde(rename = "leave_room")]
     LeaveRoom,
@@ -50,6 +50,8 @@ pub enum ClientWsAction {
     },
     #[serde(rename = "next_track")]
     NextTrack,
+    #[serde(rename = "prev_track")]
+    PrevTrack,
     #[serde(rename = "track_ended")]
     TrackEnded {
         finished_index: usize,
@@ -57,6 +59,10 @@ pub enum ClientWsAction {
     #[serde(rename = "select_track")]
     SelectTrack {
         track_index: usize,
+    },
+    #[serde(rename = "add_track")]
+    AddTrack {
+        track_id: String,
     },
     #[serde(rename = "remove_track")]
     RemoveTrack {
@@ -88,52 +94,82 @@ pub async fn ws_handler(
     ws.on_upgrade(move |socket| handle_socket(socket, state))
 }
 
+async fn recv_room_event(
+    joined: &mut Option<(String, Arc<RoomHandle>, broadcast::Receiver<RoomBroadcastEvent>)>,
+) -> Result<RoomBroadcastEvent, broadcast::error::RecvError> {
+    match joined {
+        Some((_, _, rx)) => rx.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
 async fn handle_socket(socket: WebSocket, state: AppState) {
     let client_id = Uuid::new_v4().to_string();
     let (mut ws_sender, mut ws_receiver) = socket.split();
     let (direct_tx, mut direct_rx) = mpsc::unbounded_channel::<String>();
 
-    let mut current_room_id = DEFAULT_ROOM_ID.to_string();
     let mut current_device_name = format!(
         "Senandung-{}-{}",
         state.config.arch,
         &client_id[..4].to_uppercase()
     );
 
-    // Subscribe to default room initially
-    let mut room_handle = state.get_or_create_room(&current_room_id).await;
-    let mut room_rx = room_handle.tx.subscribe();
+    // Clients start in Solo mode (NOT subscribed to any room) until explicit join_room
+    let mut joined_room: Option<(String, Arc<RoomHandle>, broadcast::Receiver<RoomBroadcastEvent>)> =
+        None;
     let mut global_rx = state.global_tx.subscribe();
     let mut ntp_samples: Vec<(u64, u64)> = Vec::with_capacity(5);
-    let mut failed_pin_attempts: u32 = 0;
-    let mut last_pin_attempt_time: u64 = 0;
 
     loop {
         tokio::select! {
-            // Direct unicast message to this client (e.g. room_state_snapshot or ntp_pong)
-            Some(msg_text) = direct_rx.recv() => {
+            // Direct unicast message to this client (e.g. ntp_pong)
+            maybe_direct = direct_rx.recv() => {
+                let Some(msg_text) = maybe_direct else {
+                    break;
+                };
                 if ws_sender.send(Message::Text(msg_text)).await.is_err() {
                     break;
                 }
             }
 
-            // Room broadcast event
-            Ok(event) = room_rx.recv() => {
-                if let Ok(json) = serde_json::to_string(&event) {
-                    if ws_sender.send(Message::Text(json)).await.is_err() {
-                        break;
+            // Room broadcast event (only active when joined_room is Some)
+            room_res = recv_room_event(&mut joined_room) => {
+                match room_res {
+                    Ok(event) => {
+                        let deleted = matches!(event, RoomBroadcastEvent::RoomDeleted { .. });
+                        if let Ok(json) = serde_json::to_string(&event) {
+                            if ws_sender.send(Message::Text(json)).await.is_err() {
+                                break;
+                            }
+                        }
+                        if deleted {
+                            joined_room = None;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => {
+                        joined_room = None;
                     }
                 }
             }
 
-            // Global server broadcast (e.g. graceful shutdown)
-            Ok(global_event) = global_rx.recv() => {
-                if let Ok(json) = serde_json::to_string(&global_event) {
-                    let _ = ws_sender.send(Message::Text(json)).await;
-                }
-                if matches!(global_event, RoomBroadcastEvent::ServerShutdown { .. }) {
-                    let _ = ws_sender.send(Message::Close(None)).await;
-                    break;
+            // Global server broadcast (graceful shutdown & download progress)
+            global_res = global_rx.recv() => {
+                match global_res {
+                    Ok(global_event) => {
+                        let is_shutdown = matches!(global_event, RoomBroadcastEvent::ServerShutdown { .. });
+                        if let Ok(json) = serde_json::to_string(&global_event) {
+                            if ws_sender.send(Message::Text(json)).await.is_err() {
+                                break;
+                            }
+                        }
+                        if is_shutdown {
+                            let _ = ws_sender.send(Message::Close(None)).await;
+                            break;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
                 }
             }
 
@@ -150,13 +186,11 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                         };
 
                         match action {
-                            // Phase 4 Task 4.1: PIN validation & Rate Limit on join_room
                             ClientWsAction::JoinRoom {
                                 room_id,
                                 device_name,
                                 arch,
                                 client_timestamp_ms,
-                                pin,
                             } => {
                                 let target_room = room_id
                                     .unwrap_or_else(|| DEFAULT_ROOM_ID.to_string());
@@ -166,46 +200,17 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                     target_room.trim().to_string()
                                 };
 
-                                let candidate_handle = state.get_or_create_room(&target_room).await;
-                                let now_ms = current_epoch_ms();
-
-                                // Reset attempt counter if 60 seconds have elapsed
-                                if now_ms.saturating_sub(last_pin_attempt_time) > 60_000 {
-                                    failed_pin_attempts = 0;
-                                }
-
-                                // Check PIN if target room is protected
-                                let pin_check_failed = {
-                                    let c_state = candidate_handle.state.read().await;
-                                    if let Some(ref required_hash) = c_state.pin_hash {
-                                        if failed_pin_attempts >= 5 {
-                                            Some("Terlalu banyak percobaan PIN salah. Tunggu 1 menit.".to_string())
-                                        } else {
-                                            let supplied_pin = pin.as_deref().unwrap_or("");
-                                            if !verify_room_pin(supplied_pin, required_hash) {
-                                                failed_pin_attempts += 1;
-                                                last_pin_attempt_time = now_ms;
-                                                Some("PIN Room salah atau belum dimasukkan.".to_string())
-                                            } else {
-                                                failed_pin_attempts = 0;
-                                                None
-                                            }
-                                        }
-                                    } else {
-                                        None
-                                    }
-                                };
-
-                                if let Some(reason) = pin_check_failed {
+                                // Only allow joining rooms that already exist (Admins create rooms)
+                                let Some(candidate_handle) = state.get_room_if_exists(&target_room).await else {
                                     let deny_event = RoomBroadcastEvent::JoinDenied {
                                         room_id: target_room,
-                                        reason,
+                                        reason: "Room tidak ditemukan. Minta Admin membuat room terlebih dahulu.".to_string(),
                                     };
                                     if let Ok(deny_json) = serde_json::to_string(&deny_event) {
                                         let _ = ws_sender.send(Message::Text(deny_json)).await;
                                     }
                                     continue;
-                                }
+                                };
 
                                 if let Some(name) = device_name {
                                     if !name.trim().is_empty() {
@@ -214,21 +219,21 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                 }
                                 let device_arch = arch.unwrap_or_else(|| state.config.arch.clone());
 
-                                // Remove from old room if switching rooms
-                                if target_room != current_room_id {
-                                    remove_user_from_room(&room_handle, &client_id).await;
-                                    current_room_id = target_room;
-                                    room_handle = candidate_handle;
-                                    room_rx = room_handle.tx.subscribe();
+                                // Leave previous room if switching rooms
+                                if let Some((old_id, old_handle, _)) = joined_room.take() {
+                                    if old_id != target_room {
+                                        remove_user_from_room(&old_handle, &client_id).await;
+                                    }
                                 }
 
+                                let new_rx = candidate_handle.tx.subscribe();
                                 let server_now = current_epoch_ms();
                                 let ntp_offset = client_timestamp_ms
                                     .map(|c_ts| calculate_ntp_offset(c_ts, server_now))
                                     .unwrap_or(0);
 
                                 let (snapshot_for_client, users_list) = {
-                                    let mut r_state = room_handle.state.write().await;
+                                    let mut r_state = candidate_handle.state.write().await;
                                     r_state.connected_users.retain(|u| u.client_id != client_id);
                                     r_state.connected_users.push(DeviceInfo {
                                         client_id: client_id.clone(),
@@ -242,7 +247,9 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                     (snap, r_state.connected_users.clone())
                                 };
 
-                                // Send immediate room_state_snapshot BEFORE other events
+                                joined_room = Some((target_room.clone(), candidate_handle.clone(), new_rx));
+
+                                // Send immediate room_state_snapshot
                                 let snapshot_event = RoomBroadcastEvent::RoomStateSnapshot(snapshot_for_client);
                                 if let Ok(snap_json) = serde_json::to_string(&snapshot_event) {
                                     if ws_sender.send(Message::Text(snap_json)).await.is_err() {
@@ -250,22 +257,22 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                     }
                                 }
 
-                                // Notify all members in the room of the updated user list
-                                let _ = room_handle.tx.send(RoomBroadcastEvent::UsersUpdated {
-                                    room_id: current_room_id.clone(),
+                                let _ = candidate_handle.tx.send(RoomBroadcastEvent::UsersUpdated {
+                                    room_id: target_room,
                                     connected_users: users_list,
                                 });
                             }
 
                             ClientWsAction::LeaveRoom => {
-                                remove_user_from_room(&room_handle, &client_id).await;
+                                if let Some((_, old_handle, _)) = joined_room.take() {
+                                    remove_user_from_room(&old_handle, &client_id).await;
+                                }
                             }
 
                             ClientWsAction::NtpPing { client_timestamp_ms } => {
                                 let server_now = current_epoch_ms();
                                 ntp_samples.push((client_timestamp_ms, server_now));
 
-                                // When 5 samples collected, calculate median offset; otherwise calculate current offset
                                 let offset = if ntp_samples.len() >= 5 {
                                     let med = calculate_ntp_offset_median(&ntp_samples);
                                     ntp_samples.clear();
@@ -286,6 +293,9 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                             }
 
                             ClientWsAction::Play { track_index, seek_position_sec } => {
+                                let Some((_, ref room_handle, _)) = joined_room else {
+                                    continue;
+                                };
                                 let sync_event = {
                                     let mut r_state = room_handle.state.write().await;
                                     if r_state.playlist.is_empty() {
@@ -316,6 +326,9 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                             }
 
                             ClientWsAction::Pause { seek_position_sec } => {
+                                let Some((_, ref room_handle, _)) = joined_room else {
+                                    continue;
+                                };
                                 let sync_event = {
                                     let mut r_state = room_handle.state.write().await;
                                     if let Some(pos) = seek_position_sec {
@@ -338,6 +351,9 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                             }
 
                             ClientWsAction::Seek { seek_position_sec } => {
+                                let Some((_, ref room_handle, _)) = joined_room else {
+                                    continue;
+                                };
                                 let sync_event = {
                                     let mut r_state = room_handle.state.write().await;
                                     r_state.seek_position_sec = seek_position_sec.max(0.0);
@@ -355,22 +371,37 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                 let _ = room_handle.tx.send(sync_event);
                             }
 
-                            // Bug #4 Fix: Server controls track advancement
                             ClientWsAction::NextTrack => {
-                                let _ = state.advance_to_next_track(&current_room_id).await;
+                                let Some((ref room_id, _, _)) = joined_room else {
+                                    continue;
+                                };
+                                let _ = state.advance_to_next_track(room_id).await;
+                            }
+
+                            ClientWsAction::PrevTrack => {
+                                let Some((ref room_id, _, _)) = joined_room else {
+                                    continue;
+                                };
+                                let _ = state.go_to_prev_track(room_id).await;
                             }
 
                             ClientWsAction::TrackEnded { finished_index } => {
+                                let Some((ref room_id, ref room_handle, _)) = joined_room else {
+                                    continue;
+                                };
                                 let should_advance = {
                                     let r_state = room_handle.state.read().await;
                                     r_state.current_track_index == finished_index && !r_state.playlist.is_empty()
                                 };
                                 if should_advance {
-                                    let _ = state.advance_to_next_track(&current_room_id).await;
+                                    let _ = state.advance_to_next_track(room_id).await;
                                 }
                             }
 
                             ClientWsAction::SelectTrack { track_index } => {
+                                let Some((_, ref room_handle, _)) = joined_room else {
+                                    continue;
+                                };
                                 let sync_event = {
                                     let mut r_state = room_handle.state.write().await;
                                     if track_index >= r_state.playlist.len() {
@@ -394,58 +425,80 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                 let _ = room_handle.tx.send(sync_event);
                             }
 
+                            ClientWsAction::AddTrack { track_id } => {
+                                let Some((ref room_id, _, _)) = joined_room else {
+                                    continue;
+                                };
+                                if let Ok(Some(track)) = state.db.get_track(&track_id) {
+                                    if track.file_path.exists() {
+                                        state.add_track_to_room(room_id, track).await;
+                                    }
+                                }
+                            }
+
                             ClientWsAction::RemoveTrack { track_id } => {
-                                let (event, delta_event) = {
+                                let Some((_, ref room_handle, _)) = joined_room else {
+                                    continue;
+                                };
+                                let delta_event = {
                                     let mut r_state = room_handle.state.write().await;
-                                    r_state.playlist.retain(|t| t.id != track_id);
-                                    if r_state.current_track_index >= r_state.playlist.len() && !r_state.playlist.is_empty() {
+                                    let Some(pos) = r_state.playlist.iter().position(|t| t.id == track_id) else {
+                                        continue;
+                                    };
+                                    r_state.playlist.remove(pos);
+                                    if r_state.playlist.is_empty() {
+                                        r_state.current_track_index = 0;
+                                        r_state.is_playing = false;
+                                        r_state.seek_position_sec = 0.0;
+                                    } else if pos < r_state.current_track_index {
+                                        r_state.current_track_index -= 1;
+                                    } else if r_state.current_track_index >= r_state.playlist.len() {
                                         r_state.current_track_index = 0;
                                     }
                                     let _ = state.db.save_room_state(&r_state);
-                                    let d_ev = RoomBroadcastEvent::PlaylistDeltaUpdated {
+                                    RoomBroadcastEvent::PlaylistDeltaUpdated {
                                         room_id: r_state.room_id.clone(),
                                         delta: PlaylistDelta::Removed { track_id },
                                         current_track_index: r_state.current_track_index,
-                                    };
-                                    let full_ev = RoomBroadcastEvent::PlaylistUpdated {
-                                        room_id: r_state.room_id.clone(),
-                                        playlist: r_state.playlist.clone(),
-                                        current_track_index: r_state.current_track_index,
-                                    };
-                                    (full_ev, d_ev)
+                                    }
                                 };
                                 let _ = room_handle.tx.send(delta_event);
-                                let _ = room_handle.tx.send(event);
                             }
 
                             ClientWsAction::ReorderPlaylist { from_index, to_index } => {
-                                let (event, delta_event) = {
+                                let Some((_, ref room_handle, _)) = joined_room else {
+                                    continue;
+                                };
+                                let delta_event = {
                                     let mut r_state = room_handle.state.write().await;
                                     let len = r_state.playlist.len();
-                                    if from_index >= len || to_index >= len {
+                                    if from_index >= len || to_index >= len || from_index == to_index {
                                         continue;
                                     }
                                     let item = r_state.playlist.remove(from_index);
                                     r_state.playlist.insert(to_index, item);
+
                                     if r_state.current_track_index == from_index {
                                         r_state.current_track_index = to_index;
+                                    } else if from_index < r_state.current_track_index
+                                        && r_state.current_track_index <= to_index
+                                    {
+                                        r_state.current_track_index -= 1;
+                                    } else if to_index <= r_state.current_track_index
+                                        && r_state.current_track_index < from_index
+                                    {
+                                        r_state.current_track_index += 1;
                                     }
+
                                     let _ = state.db.save_room_state(&r_state);
                                     let track_ids = r_state.playlist.iter().map(|t| t.id.clone()).collect();
-                                    let d_ev = RoomBroadcastEvent::PlaylistDeltaUpdated {
+                                    RoomBroadcastEvent::PlaylistDeltaUpdated {
                                         room_id: r_state.room_id.clone(),
                                         delta: PlaylistDelta::Reordered { track_ids },
                                         current_track_index: r_state.current_track_index,
-                                    };
-                                    let full_ev = RoomBroadcastEvent::PlaylistUpdated {
-                                        room_id: r_state.room_id.clone(),
-                                        playlist: r_state.playlist.clone(),
-                                        current_track_index: r_state.current_track_index,
-                                    };
-                                    (full_ev, d_ev)
+                                    }
                                 };
                                 let _ = room_handle.tx.send(delta_event);
-                                let _ = room_handle.tx.send(event);
                             }
 
                             ClientWsAction::RenameDevice { device_name } => {
@@ -454,6 +507,9 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                     continue;
                                 }
                                 current_device_name = trimmed.to_string();
+                                let Some((ref room_id, ref room_handle, _)) = joined_room else {
+                                    continue;
+                                };
                                 let users = {
                                     let mut r_state = room_handle.state.write().await;
                                     for u in &mut r_state.connected_users {
@@ -464,7 +520,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                     r_state.connected_users.clone()
                                 };
                                 let _ = room_handle.tx.send(RoomBroadcastEvent::UsersUpdated {
-                                    room_id: current_room_id.clone(),
+                                    room_id: room_id.clone(),
                                     connected_users: users,
                                 });
                             }
@@ -477,13 +533,12 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
         }
     }
 
-    remove_user_from_room(&room_handle, &client_id).await;
+    if let Some((_, old_handle, _)) = joined_room.take() {
+        remove_user_from_room(&old_handle, &client_id).await;
+    }
 }
 
-async fn remove_user_from_room(
-    room_handle: &crate::core::state::RoomHandle,
-    client_id: &str,
-) {
+async fn remove_user_from_room(room_handle: &RoomHandle, client_id: &str) {
     let (room_id, users) = {
         let mut r_state = room_handle.state.write().await;
         r_state.connected_users.retain(|u| u.client_id != client_id);

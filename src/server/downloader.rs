@@ -1,10 +1,11 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
-use std::sync::Arc;
-use tokio::sync::{mpsc, Semaphore};
+use tokio::sync::{mpsc, Mutex, Semaphore};
 use tokio::time::timeout;
 
 use crate::core::state::{
@@ -16,6 +17,8 @@ use crate::utils::system::is_supported_audio_ext;
 
 pub type DownloadSender = mpsc::Sender<DownloadJob>;
 
+const MAX_DOWNLOAD_HISTORY: usize = 50;
+
 #[derive(Debug, Clone)]
 pub struct DownloadJob {
     pub task_id: String,
@@ -24,7 +27,7 @@ pub struct DownloadJob {
     pub artist: String,
     pub duration_sec: u64,
     pub thumbnail_url: String,
-    pub room_id: String,
+    pub room_id: Option<String>,
     pub requested_by: String,
 }
 
@@ -39,12 +42,12 @@ pub struct SearchResultItem {
     pub thumbnail_url: String,
 }
 
-/// Initializes the concurrent background download queue with bounded channel (Phase 5 Task 5.2).
+/// Initializes the concurrent background download queue with bounded channel.
 pub fn spawn_download_worker() -> (DownloadSender, mpsc::Receiver<DownloadJob>) {
     mpsc::channel::<DownloadJob>(64)
 }
 
-/// Runs concurrent download workers bounded to 2 simultaneous jobs to keep CPU <30% on STB ARM64.
+/// Runs concurrent download workers bounded to 2 simultaneous jobs to keep CPU low on SBCs.
 pub async fn run_download_worker(mut rx: mpsc::Receiver<DownloadJob>, state: AppState) {
     let semaphore = Arc::new(Semaphore::new(2));
 
@@ -62,17 +65,62 @@ pub async fn run_download_worker(mut rx: mpsc::Receiver<DownloadJob>, state: App
     }
 }
 
+struct InFlightGuard {
+    set: Arc<Mutex<HashSet<String>>>,
+    youtube_id: String,
+}
+
+impl InFlightGuard {
+    async fn acquire(set: Arc<Mutex<HashSet<String>>>, youtube_id: &str) -> Option<Self> {
+        let mut guard = set.lock().await;
+        if !guard.insert(youtube_id.to_string()) {
+            return None;
+        }
+        drop(guard);
+        Some(Self {
+            set,
+            youtube_id: youtube_id.to_string(),
+        })
+    }
+}
+
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.set.try_lock() {
+            guard.remove(&self.youtube_id);
+        } else {
+            let set = self.set.clone();
+            let id = self.youtube_id.clone();
+            tokio::spawn(async move {
+                set.lock().await.remove(&id);
+            });
+        }
+    }
+}
+
 async fn process_single_job(state: &AppState, job: DownloadJob) {
-    // Check if track already exists in Sled DB (e.g. from local HDD library)
+    // Check if track already exists in Sled DB
     if let Ok(Some(existing)) = state.db.get_track(&job.youtube_id) {
         if existing.file_path.exists() {
-            state
-                .add_track_to_room(&job.room_id, existing.clone())
-                .await;
+            if let Some(ref rid) = job.room_id {
+                state.add_track_to_room(rid, existing.clone()).await;
+            }
             update_task_status(state, &job, "completed", None, Some(existing)).await;
             return;
         }
     }
+
+    let Some(_in_flight) = InFlightGuard::acquire(state.in_flight_downloads.clone(), &job.youtube_id).await else {
+        update_task_status(
+            state,
+            &job,
+            "completed",
+            Some("Lagu ini sedang diunduh oleh permintaan lain.".to_string()),
+            None,
+        )
+        .await;
+        return;
+    };
 
     update_task_status(state, &job, "downloading", None, None).await;
 
@@ -99,7 +147,10 @@ async fn process_single_job(state: &AppState, job: DownloadJob) {
                     added_at_ms: current_epoch_ms(),
                 };
 
-                state.add_track_to_room(&job.room_id, track.clone()).await;
+                let _ = state.db.save_track(&track);
+                if let Some(ref rid) = job.room_id {
+                    state.add_track_to_room(rid, track.clone()).await;
+                }
                 update_task_status(state, &job, "completed", None, Some(track)).await;
                 return;
             }
@@ -135,39 +186,78 @@ async fn update_task_status(
                 requested_by: job.requested_by.clone(),
                 status: status.to_string(),
                 error: error.clone(),
-                track,
+                track: track.clone(),
                 updated_at_ms: current_epoch_ms(),
             },
         );
+        prune_download_history(&mut downloads);
     }
 
-    let room_handle = state.get_or_create_room(&job.room_id).await;
-    let _ = room_handle.tx.send(RoomBroadcastEvent::DownloadProgress {
+    // Broadcast via global_tx so both Solo and Room clients receive progress & completion events
+    let _ = state.global_tx.send(RoomBroadcastEvent::DownloadProgress {
         task_id: job.task_id.clone(),
         youtube_id: job.youtube_id.clone(),
         title: job.title.clone(),
         status: status.to_string(),
         message: error,
+        track,
     });
 }
 
+fn prune_download_history(downloads: &mut std::collections::HashMap<String, DownloadTaskStatus>) {
+    if downloads.len() <= MAX_DOWNLOAD_HISTORY {
+        return;
+    }
+    let mut finished_keys: Vec<(String, u64)> = downloads
+        .iter()
+        .filter(|(_, v)| v.status == "completed" || v.status == "failed")
+        .map(|(k, v)| (k.clone(), v.updated_at_ms))
+        .collect();
+    finished_keys.sort_by_key(|(_, ts)| *ts);
+
+    let to_remove = downloads.len().saturating_sub(MAX_DOWNLOAD_HISTORY);
+    for (k, _) in finished_keys.into_iter().take(to_remove) {
+        downloads.remove(&k);
+    }
+}
+
 fn resolve_yt_dlp_binary() -> String {
-    let candidates = [
-        "./sandbox/bin/yt-dlp",
-        "/opt/mastermind/apps/senandung/sandbox/bin/yt-dlp",
-        "/usr/local/bin/yt-dlp",
-        "/usr/bin/yt-dlp",
+    let mut candidates: Vec<PathBuf> = vec![
+        PathBuf::from("/usr/local/bin/yt-dlp"),
+        PathBuf::from("/usr/bin/yt-dlp"),
     ];
+    if let Ok(home) = std::env::var("HOME") {
+        if !home.trim().is_empty() {
+            candidates.push(PathBuf::from(home).join(".local/bin/yt-dlp"));
+        }
+    }
     for c in &candidates {
-        if Path::new(c).exists() {
-            return (*c).to_string();
+        if c.exists() {
+            return c.to_string_lossy().to_string();
         }
     }
     "yt-dlp".to_string()
 }
 
-/// Runs `yt-dlp` asynchronously inside Mastermind's sandbox (without `ionice`, which is blocked in ProtectSystem=strict).
-/// Uses `nice -n 19` if `/usr/bin/nice` is accessible, otherwise invokes `yt-dlp` directly.
+fn build_low_priority_command(bin: &str) -> Command {
+    let has_nice = Path::new("/usr/bin/nice").exists();
+    let has_ionice = Path::new("/usr/bin/ionice").exists();
+    match (has_nice, has_ionice) {
+        (true, true) => {
+            let mut c = Command::new("/usr/bin/nice");
+            c.args(["-n", "19", "/usr/bin/ionice", "-c", "3", bin]);
+            c
+        }
+        (true, false) => {
+            let mut c = Command::new("/usr/bin/nice");
+            c.args(["-n", "19", bin]);
+            c
+        }
+        _ => Command::new(bin),
+    }
+}
+
+/// Runs `yt-dlp` natively on Linux with low CPU/I/O priority (`nice -n 19`, optional `ionice -c 3`).
 async fn execute_yt_dlp_download(job: &DownloadJob, target_dir: &PathBuf) -> Result<PathBuf> {
     let safe_id: String = job
         .youtube_id
@@ -179,7 +269,6 @@ async fn execute_yt_dlp_download(job: &DownloadJob, target_dir: &PathBuf) -> Res
         return Err(anyhow!("Invalid YouTube ID"));
     }
 
-    // Check if an audio file with this ID already exists in target_dir
     if let Some(found) = find_downloaded_audio_by_id(target_dir, &safe_id) {
         return Ok(found);
     }
@@ -210,14 +299,7 @@ async fn execute_yt_dlp_download(job: &DownloadJob, target_dir: &PathBuf) -> Res
     let yt_bin = resolve_yt_dlp_binary();
 
     // Primary attempt: extract MP3 128K via ffmpeg
-    let mut cmd = if Path::new("/usr/bin/nice").exists() {
-        let mut c = Command::new("/usr/bin/nice");
-        c.args(["-n", "19", &yt_bin]);
-        c
-    } else {
-        Command::new(&yt_bin)
-    };
-
+    let mut cmd = build_low_priority_command(&yt_bin);
     cmd.args([
         "--force-ipv4",
         "--socket-timeout",
@@ -248,8 +330,8 @@ async fn execute_yt_dlp_download(job: &DownloadJob, target_dir: &PathBuf) -> Res
         return Ok(found);
     }
 
-    // Fallback: if ffmpeg conversion failed inside sandbox, download bestaudio directly (m4a/opus)
-    let mut fallback_cmd = Command::new(&yt_bin);
+    // Fallback: download bestaudio directly (m4a/opus) if ffmpeg conversion failed
+    let mut fallback_cmd = build_low_priority_command(&yt_bin);
     fallback_cmd.args([
         "--force-ipv4",
         "--socket-timeout",
@@ -303,21 +385,19 @@ fn find_downloaded_audio_by_id(dir: &Path, safe_id: &str) -> Option<PathBuf> {
 }
 
 /// Fast YouTube Search (<1 second) via YouTube Innertube JSON API using `curl`,
-/// matching the proven architecture of Senandung Go v2.1.2-stable.
+/// with fallback to `yt-dlp --flat-playlist`.
 pub async fn search_youtube_async(query: &str) -> Result<Vec<SearchResultItem>> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return Ok(Vec::new());
     }
 
-    // Tier 1: Fast YouTube Innertube API via curl
     if let Ok(results) = search_via_innertube_curl(trimmed).await {
         if !results.is_empty() {
             return Ok(results);
         }
     }
 
-    // Tier 2: Fallback to yt-dlp --flat-playlist if Innertube is unreachable
     search_via_yt_dlp_fallback(trimmed).await
 }
 

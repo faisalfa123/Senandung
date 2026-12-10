@@ -10,18 +10,19 @@
 
 | Fungsionalitas / Area | Target Direktori & File Kunci |
 |---|---|
-| **Entry Point & Router** | `src/main.rs` |
+| **Entry Point & Router** | `src/main.rs`, `src/server/mod.rs` |
 | **REST API & Stream** | `src/server/api.rs` |
 | **Live Room, WS & NTP Sync** | `src/server/ws.rs`, `src/core/state.rs`, `src/core/sync.rs` |
+| **Admin PIN & Recovery** | `src/core/admin.rs` |
 | **YouTube Downloader** | `src/server/downloader.rs` |
 | **Static & Disk Cache** | `src/server/static_cache.rs`, `src/core/cache.rs` |
 | **Database (Sled)** | `src/core/db.rs` |
 | **Audio Engine (Dormant)** | `src/core/audio_engine.rs` |
 | **Logging & Rotation** | `src/logging/mod.rs` |
-| **System, Storage & HDD** | `src/utils/system.rs` |
+| **System, CLI & Storage** | `src/utils/system.rs` |
 | **Frontend UI & PWA** | `web/index.html`, `web/app.js`, `web/style.css`, `web/sw.js` |
 | **Tests** | `tests/` |
-| **Scripts & Config** | `scripts/`, `Cargo.toml`, `senandung.batasan.toml` |
+| **Scripts & Config** | `scripts/install.sh`, `scripts/uninstall.sh`, `Cargo.toml` |
 
 > **Aturan Update Map**: Jika menambah/memindahkan file atau fitur baru, perbarui tabel di atas di akhir sesi.
 

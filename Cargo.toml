@@ -1,6 +1,6 @@
 [package]
 name = "senandung"
-version = "3.2.3"
+version = "3.3.0"
 edition = "2021"
 authors = ["Fais-Alfa <faisalfa123@users.noreply.github.com>"]
 description = "Ultra-Lightweight Self-Hosted Spotify-like PWA with Multi-Device Audio Sync"
@@ -39,6 +39,7 @@ rust-embed = "8"                 # Untuk embed file statis ke binary
 anyhow = "1"                     # Error handling
 thiserror = "1"                  # Error derive
 futures-util = "0.3"             # Untuk split WebSocket Sink/Stream
+sha2 = "0.11"                    # Salted SHA-256 untuk Admin PIN & Recovery
 
 [dev-dependencies]
 tempfile = "3"

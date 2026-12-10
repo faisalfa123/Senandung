@@ -4,24 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#030303">
-  <meta name="description" content="Senandung v3 Remake: Self-Hosted Music Server dengan Mode Solo &amp; Live Room Multi-Device Audio Sync">
+  <meta name="description" content="Senandung: Self-Hosted Music Server dengan Mode Solo &amp; Live Room Multi-Device Audio Sync">
   <title>Senandung Music</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318181b'/%3E%3Cpath d='M23.2 14.5C22.7 11.4 20.1 9 16.9 9C14.3 9 12.1 10.6 11.1 12.9C10.7 12.8 10.3 12.7 9.9 12.7C7.2 12.7 5 14.9 5 17.6C5 20.3 7.2 22.5 9.9 22.5H22.5C24.7 22.5 26.5 20.7 26.5 18.5C26.5 16.5 25.1 14.9 23.2 14.5Z' fill='%23ff0033'/%3E%3Cpath d='M14.2 13.5L19.6 16.7L14.2 19.9V13.5Z' fill='%23ffffff'/%3E%3C/svg%3E">
   <script>
     if ('caches' in window) {
       caches.keys().then(function(keys) {
-        keys.forEach(function(k) {
-          if (k !== 'senandung-v3.2.3') caches.delete(k);
-        });
+        keys.forEach(function(k) { caches.delete(k); });
       });
     }
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(function(regs) {
-        regs.forEach(function(r) { r.update(); });
+        regs.forEach(function(r) { r.unregister(); });
       });
     }
   </script>
-  <link rel="stylesheet" href="/style.css?v=3.2.3">
+  <link rel="stylesheet" href="/style.css?v=3.3.0">
 </head>
 <body class="desktop">
   <!-- Top Header Bar -->
@@ -39,7 +37,6 @@
         </svg>
       </button>
 
-      <!-- Senandung Flat Cloud + Play Icon -->
       <a href="#beranda" class="ytm-brand" id="brand-home-link" aria-label="Senandung Music Beranda">
         <span class="ytm-brand-emblem" aria-hidden="true">
           <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -50,12 +47,12 @@
         </span>
         <div class="ytm-brand-title-col">
           <span class="ytm-brand-word">Senandung</span>
-          <span class="ytm-brand-remake-tag">v3.2.3</span>
+          <span class="ytm-brand-remake-tag">v3.3.0</span>
         </div>
       </a>
     </div>
 
-    <!-- Center Global Search Bar (Switches to Eksplorasi or searches YouTube/Web Music) -->
+    <!-- Center Global Search Bar -->
     <div class="ytm-topbar-center" id="topbar-search-container">
       <form id="search-form" class="ytm-search-box" role="search">
         <button type="submit" id="btn-search-submit" class="ytm-search-icon-btn" aria-label="Cari di YouTube dan Web Musik">
@@ -82,9 +79,8 @@
       </form>
     </div>
 
-    <!-- Right Utilities: Sleep Timer, Viewport Toggle, Cast Room + Quick Leave Button, Avatar Selector -->
+    <!-- Right Utilities -->
     <div class="ytm-topbar-right">
-      <!-- Value-Add Feature #6: Sleep Timer Button -->
       <button
         type="button"
         id="btn-sleep-timer"
@@ -98,7 +94,6 @@
         <span class="sleep-badge hidden" id="sleep-timer-badge">OFF</span>
       </button>
 
-      <!-- Viewport Mode Toggle (Desktop / Mobile) -->
       <button
         type="button"
         id="btn-view-toggle"
@@ -117,20 +112,19 @@
         <span class="visually-hidden" id="view-mode-label">Desktop</span>
       </button>
 
-      <!-- Requirement #2: Cast Room Group with Direct Leave ("Keluar") Button in Top-Right -->
       <div class="ytm-cast-group">
         <button
           type="button"
           id="btn-cast-room"
           class="ytm-cast-room-btn"
           aria-label="Masuk atau kelola Live Room"
-          title="Klik untuk masuk Live Room bersama"
+          title="Pilih Live Room bersama"
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/>
           </svg>
           <span class="cast-room-badge" id="topbar-room-badge">Mode Solo</span>
-          <span class="ws-live-indicator" id="ws-status-dot"></span>
+          <span class="ws-live-indicator" id="ws-status-dot" aria-hidden="true"></span>
         </button>
 
         <button
@@ -144,13 +138,25 @@
         </button>
       </div>
 
-      <!-- Requirement #4: Top-Right Selectable Avatar Profile Button -->
+      <button
+        type="button"
+        id="btn-admin-modal"
+        class="ytm-admin-btn"
+        aria-label="Buka Pengaturan Admin"
+        title="Mode Admin (Buat/Hapus Room, Hapus Lagu &amp; Playlist)"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/>
+        </svg>
+        <span id="admin-btn-label">Admin</span>
+      </button>
+
       <button
         type="button"
         id="btn-device-profile"
         class="ytm-avatar-btn"
         aria-label="Pilih Ikon Profil dan Ubah Nama Perangkat"
-        title="Pilih Ikon Avatar &amp; Nama Device"
+        title="Pilih Ikon Avatar &amp; Nama Perangkat"
       >
         <span class="ytm-avatar-art" id="topbar-avatar-svg" aria-hidden="true"></span>
       </button>
@@ -158,7 +164,7 @@
   </header>
 
   <div class="ytm-app-shell">
-    <!-- Requirement #1: Left Navigation Sidebar with exact 4 items: a. Beranda, b. Eksplorasi, c. Playlist, d. Room -->
+    <!-- Left Navigation Sidebar -->
     <aside class="ytm-sidebar" id="app-sidebar" aria-label="Navigasi Utama">
       <nav class="ytm-nav-primary">
         <button type="button" class="ytm-nav-item active" data-tab="beranda" id="nav-btn-beranda">
@@ -197,7 +203,7 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
           </svg>
-          <span>+ Playlist Baru</span>
+          <span>Playlist Baru</span>
         </button>
 
         <div class="ytm-sidebar-list">
@@ -206,12 +212,12 @@
             <div class="ytm-pl-sub"><span id="listener-count-badge">1</span> perangkat • <span id="ntp-offset-badge">Lokal</span></div>
           </div>
           <div class="ytm-sidebar-pl-item">
-            <div class="ytm-pl-title">Penyimpanan Musik STB</div>
-            <div class="ytm-pl-sub" id="storage-status-bar">/mnt/hdd1/senandung</div>
+            <div class="ytm-pl-title">Penyimpanan Musik</div>
+            <div class="ytm-pl-sub" id="storage-status-bar">Memuat penyimpanan...</div>
           </div>
           <div class="ytm-sidebar-pl-item">
             <div class="ytm-pl-title" id="device-name-display">Memuat Device...</div>
-            <div class="ytm-pl-sub" id="server-version-badge">v3.0.5</div>
+            <div class="ytm-pl-sub" id="server-version-badge">v3.3.0</div>
           </div>
         </div>
       </div>
@@ -219,7 +225,8 @@
 
     <!-- Main Scrollable Feed -->
     <main class="ytm-main-feed" id="main-content">
-      <!-- Global Notifications -->
+      <h1 class="visually-hidden">Senandung Music Server</h1>
+
       <div id="room-error-banner" class="ytm-banner ytm-banner-error hidden" role="alert">
         <span id="room-error-text">Terjadi gangguan pemutaran.</span>
         <button type="button" id="btn-retry-ws" class="ytm-pill-btn">Muat Ulang</button>
@@ -227,14 +234,11 @@
 
       <div id="download-status-banner" class="ytm-banner ytm-banner-info hidden" role="status" aria-live="polite">
         <span class="ytm-pulse-dot" aria-hidden="true"></span>
-        <span id="download-status-text">Mengunduh lagu ke penyimpanan STB...</span>
+        <span id="download-status-text">Mengunduh lagu ke penyimpanan musik...</span>
       </div>
 
-      <!-- ====================================================================
-           TAB 1: BERANDA (a. Album, b. Grup Band, c. History, d. Semua Lagu + Cari Satu-Satu)
-           ==================================================================== -->
+      <!-- TAB 1: BERANDA -->
       <div id="tab-view-beranda" class="ytm-tab-view">
-        <!-- Category Jump Chips -->
         <div class="ytm-chips-bar" role="tablist" aria-label="Kategori Beranda">
           <button type="button" class="ytm-chip active" data-home-filter="all">Semua Kategori</button>
           <button type="button" class="ytm-chip" data-home-filter="album">Album</button>
@@ -243,7 +247,6 @@
           <button type="button" class="ytm-chip" data-home-filter="all-songs">Cari Satu-Satu Lagu</button>
         </div>
 
-        <!-- 3.a: Kategori ALBUM -->
         <section id="home-sec-album" class="ytm-shelf" aria-labelledby="heading-home-album">
           <div class="ytm-shelf-header">
             <div>
@@ -258,7 +261,6 @@
           <div class="ytm-carousel-row" id="home-album-carousel"></div>
         </section>
 
-        <!-- 3.b: Kategori GRUP BAND / ARTIS -->
         <section id="home-sec-band" class="ytm-shelf" aria-labelledby="heading-home-band">
           <div class="ytm-shelf-header">
             <div>
@@ -274,7 +276,6 @@
           <div class="ytm-carousel-row" id="home-band-carousel"></div>
         </section>
 
-        <!-- 3.c: Kategori HISTORY (Riwayat Lagu yang Baru Diputar) -->
         <section id="home-sec-history" class="ytm-shelf" aria-labelledby="heading-home-history">
           <div class="ytm-shelf-header">
             <div class="ytm-shelf-user-group">
@@ -297,11 +298,10 @@
           <div class="ytm-carousel-row ytm-wide-cards" id="home-history-carousel"></div>
         </section>
 
-        <!-- 3.d: SEMUA LAGU YANG BISA DICARI SATU-SATU (Replaces "Dengarkan bersama" on Home) -->
         <section id="home-sec-all-songs" class="ytm-shelf" aria-labelledby="heading-home-all-songs">
           <div class="ytm-shelf-header ytm-shelf-header-wrap">
             <div>
-              <span class="ytm-shelf-eyebrow">KOLEKSI LENGKAP HDD1 • <span id="library-total-count">0 lagu</span></span>
+              <span class="ytm-shelf-eyebrow">KOLEKSI MUSIK LOKAL • <span id="library-total-count">0 lagu</span></span>
               <h2 id="heading-home-all-songs" class="ytm-shelf-title">Semua Lagu</h2>
             </div>
 
@@ -318,12 +318,21 @@
                 autocomplete="off"
               >
               <button type="button" id="btn-play-all-filtered" class="ytm-primary-btn ytm-btn-sm">
-                ▶ Putar Semua
+                Putar Semua
               </button>
-              <button type="button" id="btn-refresh-library" class="ytm-pill-btn ytm-btn-sm" title="Pindai ulang folder /mnt/hdd1/senandung">
-                Pindai HDD
+              <button type="button" id="btn-refresh-library" class="ytm-pill-btn ytm-btn-sm" title="Pindai ulang folder penyimpanan musik">
+                Pindai Folder
               </button>
             </div>
+          </div>
+
+          <div id="library-loading-state" class="ytm-banner ytm-banner-info hidden" role="status">
+            <span class="ytm-pulse-dot" aria-hidden="true"></span>
+            <span>Memindai koleksi lagu di penyimpanan...</span>
+          </div>
+
+          <div id="library-error-state" class="ytm-banner ytm-banner-error hidden" role="alert">
+            <span id="library-error-text">Gagal memuat daftar lagu dari server.</span>
           </div>
 
           <div id="library-empty-state" class="ytm-empty-card hidden">
@@ -331,29 +340,26 @@
             <p class="ytm-empty-sub">Coba kata kunci lain atau buka tab <strong>Eksplorasi</strong> untuk mengunduh lagu baru dari YouTube.</p>
           </div>
 
-          <!-- Searchable Song List / Grid -->
           <div class="ytm-song-table" id="server-library-list" aria-label="Daftar Semua Lagu"></div>
         </section>
       </div>
 
-      <!-- ====================================================================
-           TAB 2: EKSPLORASI (Cari di YouTube atau Web Musik Lainnya)
-           ==================================================================== -->
+      <!-- TAB 2: EKSPLORASI -->
       <div id="tab-view-eksplorasi" class="ytm-tab-view hidden">
         <section class="ytm-shelf" aria-labelledby="heading-eksplorasi">
           <div class="ytm-shelf-header ytm-shelf-header-wrap">
             <div>
               <span class="ytm-shelf-eyebrow">PENCARIAN ONLINE MULTI-SUMBER (YOUTUBE MUSIC, BAND &amp; LIVE)</span>
-              <h2 id="heading-eksplorasi" class="ytm-shelf-title">Eksplorasi Musik &amp; Unduh ke STB</h2>
+              <h2 id="heading-eksplorasi" class="ytm-shelf-title">Eksplorasi Musik &amp; Unduh ke Server</h2>
             </div>
             <div class="ytm-explore-dl-wrap">
               <button
                 type="button"
                 id="btn-explore-dl-queue"
                 class="ytm-dl-queue-btn"
-                aria-label="Lihat Antrian Download"
+                aria-label="Lihat Antrian Unduhan"
                 aria-expanded="false"
-                title="Antrian Download STB"
+                title="Antrian Unduhan Server"
               >
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -363,9 +369,9 @@
                 <span>Antrian</span>
                 <span id="explore-dl-badge" class="ytm-dl-badge hidden">0</span>
               </button>
-              <div id="explore-dl-queue-panel" class="ytm-dl-queue-panel hidden" role="region" aria-label="Daftar Antrian Download">
+              <div id="explore-dl-queue-panel" class="ytm-dl-queue-panel hidden" role="region" aria-label="Daftar Antrian Unduhan">
                 <div class="ytm-dl-queue-head">
-                  <strong>Antrian Unduhan STB</strong>
+                  <strong>Antrian Unduhan Server</strong>
                   <span id="explore-dl-summary" class="ytm-muted-sm">Tidak ada unduhan aktif</span>
                 </div>
                 <div id="explore-dl-list" class="ytm-dl-queue-list"></div>
@@ -373,7 +379,6 @@
             </div>
           </div>
 
-          <!-- Source Filter Chips for Eksplorasi -->
           <div class="ytm-chips-bar" role="tablist" aria-label="Sumber Pencarian Musik">
             <button type="button" class="ytm-chip active" data-explore-source="ytm">YouTube Music</button>
             <button type="button" class="ytm-chip" data-explore-source="official">Official Audio / MV</button>
@@ -383,14 +388,15 @@
           </div>
 
           <form id="explore-inline-form" class="ytm-explore-search-hero">
+            <label for="explore-query-input" class="visually-hidden">Kata kunci pencarian musik</label>
             <input
               type="search"
               id="explore-query-input"
               class="ytm-text-field ytm-explore-input"
-              placeholder="Ketik judul lagu, grup band (ST12, Guyon Waton, Armada, Sheila on 7), atau URL..."
+              placeholder="Ketik judul lagu, nama artis, atau kata kunci pencarian..."
             >
             <button type="submit" class="ytm-primary-btn">
-              Cari Sekarang
+              Cari Lagu
             </button>
           </form>
 
@@ -405,16 +411,14 @@
 
           <div id="search-empty-state" class="ytm-empty-card">
             <p class="ytm-empty-title">Siap Menjelajahi Musik Baru</p>
-            <p class="ytm-empty-sub">Ketik judul lagu atau grup band di atas. Lagu yang diunduh akan otomatis tersimpan permanen di `/mnt/hdd1/senandung` dan siap diputar kapan saja.</p>
+            <p class="ytm-empty-sub">Ketik judul lagu atau nama artis di atas. Lagu yang diunduh akan otomatis tersimpan permanen di folder musik server dan siap diputar kapan saja.</p>
           </div>
 
           <div class="ytm-media-grid" id="search-results-list" aria-label="Hasil Eksplorasi Musik"></div>
         </section>
       </div>
 
-      <!-- ====================================================================
-           TAB 3: PLAYLIST (Favorit, Antrean Aktif & Playlist Kustom)
-           ==================================================================== -->
+      <!-- TAB 3: PLAYLIST -->
       <div id="tab-view-playlist" class="ytm-tab-view hidden">
         <section class="ytm-shelf" aria-labelledby="heading-playlist-tab">
           <div class="ytm-shelf-header ytm-shelf-header-wrap">
@@ -423,42 +427,41 @@
               <h2 id="heading-playlist-tab" class="ytm-shelf-title">Playlist Saya</h2>
             </div>
             <div class="ytm-shelf-controls">
+              <button type="button" id="btn-delete-active-playlist" class="ytm-danger-btn hidden">
+                Hapus Playlist
+              </button>
               <button type="button" id="btn-create-playlist-main" class="ytm-primary-btn">
-                + Buat Playlist Baru
+                Buat Playlist Baru
               </button>
             </div>
           </div>
 
-          <!-- Playlist Selector Pills -->
           <div class="ytm-chips-bar" id="custom-playlists-bar"></div>
 
           <div id="custom-playlist-empty" class="ytm-empty-card hidden">
             <p class="ytm-empty-title">Playlist Ini Masih Kosong</p>
-            <p class="ytm-empty-sub">Klik tombol <strong>♡</strong> atau <strong>+ Playlist</strong> pada lagu di Beranda untuk menambahkan ke playlist ini.</p>
+            <p class="ytm-empty-sub">Klik tombol <strong>+ Playlist</strong> pada lagu di Beranda untuk menambahkan ke playlist ini.</p>
           </div>
 
           <div class="ytm-song-table" id="custom-playlist-tracks"></div>
         </section>
       </div>
 
-      <!-- ====================================================================
-           TAB 4: ROOM (Masuk Room, Sinkronisasi Multi-Perangkat & Tombol Keluar Room)
-           ==================================================================== -->
+      <!-- TAB 4: ROOM -->
       <div id="tab-view-room" class="ytm-tab-view hidden">
         <section class="ytm-shelf" aria-labelledby="heading-room-tab">
-          <!-- Room Status Banner Card -->
           <div class="ytm-room-hero-card">
             <div class="ytm-room-hero-left">
               <span class="ytm-shelf-eyebrow" id="room-tab-mode-eyebrow">STATUS SINKRONISASI</span>
               <h2 id="heading-room-tab" class="ytm-shelf-title">Mode Solo (Pemutar Mandiri)</h2>
               <p class="ytm-room-hero-desc" id="room-tab-mode-desc">
-                Anda sedang mendengarkan musik secara mandiri (Solo). Masuk ke Live Room untuk mendengarkan lagu serentak bersama perangkat lain.
+                Anda sedang mendengarkan musik secara mandiri (Solo). Pilih Live Room dari daftar di bawah untuk mendengarkan lagu serentak bersama perangkat lain.
               </p>
             </div>
 
             <div class="ytm-room-hero-actions">
               <button type="button" id="btn-room-tab-join" class="ytm-primary-btn">
-                Masuk Live Room
+                Pilih Live Room
               </button>
               <button type="button" id="btn-room-tab-leave" class="ytm-danger-btn hidden">
                 Keluar Room (Kembali ke Solo)
@@ -466,40 +469,41 @@
             </div>
           </div>
 
-          <!-- Quick Room Join Panel inside Room Tab -->
-          <div class="ytm-room-join-panel" id="room-tab-join-panel">
-            <h3 class="ytm-sub-heading">Pilih atau Buat Nama Live Room</h3>
-            <div class="ytm-quick-rooms">
-              <button type="button" class="ytm-pill-btn quick-room-chip" data-room="Lobby">Lobby (Utama)</button>
-              <button type="button" class="ytm-pill-btn quick-room-chip" data-room="RuangKeluarga">RuangKeluarga</button>
-              <button type="button" class="ytm-pill-btn quick-room-chip" data-room="Kafe">Kafe</button>
-              <button type="button" class="ytm-pill-btn quick-room-chip" data-room="TestRoom">TestRoom</button>
+          <!-- Dynamic Room Directory -->
+          <div class="ytm-room-join-panel" id="room-tab-list-panel">
+            <div class="ytm-room-panel-head">
+              <h3 class="ytm-sub-heading">Daftar Live Room Tersedia</h3>
+              <button type="button" id="btn-refresh-rooms" class="ytm-pill-btn ytm-btn-sm">Segarkan Room</button>
             </div>
-            <div class="ytm-inline-room-form">
+            <div id="room-list-status" class="ytm-muted-sm hidden" role="status">Memuat daftar room...</div>
+            <div id="room-tab-list" class="ytm-room-directory"></div>
+
+            <!-- Admin-only Create Room form -->
+            <form id="room-create-form" class="ytm-inline-room-form ytm-admin-room-create hidden">
+              <label for="room-create-input" class="visually-hidden">Nama Live Room baru</label>
               <input
                 type="text"
-                id="room-tab-inline-input"
+                id="room-create-input"
                 class="ytm-text-field"
-                placeholder="Ketik nama room (contoh: Lobby)..."
-                value="Lobby"
+                placeholder="Nama room baru (Admin)..."
                 maxlength="32"
               >
-              <button type="button" id="btn-room-tab-inline-submit" class="ytm-primary-btn">
-                Gabung Room
+              <button type="submit" id="btn-room-create-submit" class="ytm-primary-btn">
+                Buat Room
               </button>
-            </div>
+            </form>
           </div>
 
           <!-- Active Room Listeners & Synchronized Queue -->
           <div class="ytm-listeners-strip">
             <span class="ytm-listeners-label">Perangkat di Room (<span id="playlist-count-label">0 lagu</span>):</span>
             <ul class="ytm-listener-chips" id="connected-users-list"></ul>
-            <button type="button" id="btn-room-add-music" class="ytm-pill-btn" style="margin-left: auto;">+ Tambah Lagu</button>
+            <button type="button" id="btn-room-add-music" class="ytm-pill-btn ytm-room-add-btn">Tambah Lagu</button>
           </div>
 
           <div id="playlist-empty-state" class="ytm-empty-card hidden">
             <p class="ytm-empty-title">Antrean Live Room Masih Kosong</p>
-            <p class="ytm-empty-sub">Tambahkan lagu dari Beranda menggunakan tombol <strong>+ Room</strong> untuk memutar bersama.</p>
+            <p class="ytm-empty-sub">Tambahkan lagu menggunakan tombol <strong>Tambah Lagu</strong> di atas atau tombol <strong>+ Room</strong> di Beranda.</p>
           </div>
 
           <div class="ytm-song-table" id="room-playlist-list" aria-label="Antrean Lagu Live Room"></div>
@@ -508,9 +512,8 @@
     </main>
   </div>
 
-  <!-- Persistent Bottom Player Bar (Fixed Direct HTML5 Audio Engine) -->
+  <!-- Persistent Bottom Player Bar -->
   <footer class="ytm-player-bar" role="contentinfo" aria-label="Kontrol Pemutar Musik">
-    <!-- Top Thin Progress & Grey Buffering Rail -->
     <div
       class="ytm-progress-line"
       id="progress-rail"
@@ -526,7 +529,6 @@
     </div>
 
     <div class="ytm-player-inner">
-      <!-- Left Transport Controls (Prev, Play/Pause, Next, Shuffle, Repeat, Time) -->
       <div class="ytm-player-left">
         <button
           type="button"
@@ -567,7 +569,6 @@
           </svg>
         </button>
 
-        <!-- Value-Add Feature #6: Shuffle & Repeat Controls -->
         <button
           type="button"
           id="btn-shuffle-toggle"
@@ -597,8 +598,8 @@
         </span>
       </div>
 
-      <!-- Center Now Playing Info -->
-      <div class="ytm-player-center">
+      <!-- Center Now Playing Info (Clickable to open Now Playing Full Modal) -->
+      <div class="ytm-player-center" id="player-now-trigger" role="button" tabindex="0" aria-label="Buka layar penuh Sedang Diputar">
         <img
           id="now-playing-artwork"
           class="ytm-player-thumb"
@@ -625,12 +626,8 @@
         >
           ♡
         </button>
-        <span class="hidden" id="dock-track-index">#-</span>
-        <span class="hidden" id="dock-track-title"></span>
-        <span class="hidden" id="dock-track-artist"></span>
       </div>
 
-      <!-- Right Controls: Mute/Unmute + Volume Slider -->
       <div class="ytm-player-right">
         <div class="ytm-volume-box">
           <button
@@ -660,7 +657,7 @@
     </div>
   </footer>
 
-  <!-- Modal 1: Requirement #4 — Selectable Avatar Grid (Not Random!) & Auto-Save Device Name -->
+  <!-- Modal 1: Device Profile & Avatar -->
   <div
     id="device-modal-backdrop"
     class="ytm-modal-backdrop hidden"
@@ -678,11 +675,10 @@
         <div class="ytm-avatar-preview-large" id="modal-avatar-preview"></div>
         <div class="ytm-avatar-picker-meta">
           <div class="ytm-token-badge" id="device-token-badge">Token: -</div>
-          <p class="ytm-modal-desc">Klik salah satu karakter Doodle / Anime Retro di bawah untuk memilih avatar Anda. Tersimpan otomatis sesuai token perangkat.</p>
+          <p class="ytm-modal-desc">Klik salah satu karakter di bawah untuk memilih avatar Anda. Tersimpan otomatis sesuai token perangkat.</p>
         </div>
       </div>
 
-      <!-- Selectable Avatar Grid (Requirement #4: User picks directly) -->
       <div class="ytm-avatar-selection-grid" id="avatar-selection-grid" role="radiogroup" aria-label="Pilihan Karakter Avatar"></div>
 
       <form id="device-name-form" class="ytm-modal-form">
@@ -707,7 +703,7 @@
     </div>
   </div>
 
-  <!-- Modal 2: Requirement #2 — Cast / Masuk & Keluar Live Room Modal -->
+  <!-- Modal 2: Cast / Pilih Live Room -->
   <div
     id="room-modal-backdrop"
     class="ytm-modal-backdrop hidden"
@@ -717,52 +713,27 @@
   >
     <div class="ytm-modal-card">
       <div class="ytm-modal-header">
-        <h2 id="room-modal-title" class="ytm-modal-title">Cast &amp; Live Room Multi-Perangkat</h2>
+        <h2 id="room-modal-title" class="ytm-modal-title">Pilih Live Room Multi-Perangkat</h2>
         <button type="button" id="btn-close-room-modal" class="ytm-icon-btn" aria-label="Tutup dialog">✕</button>
       </div>
       <p class="ytm-modal-desc">
-        Pilih Room untuk mendengarkan lagu secara sinkron bersama perangkat lain, atau klik <strong>Keluar Room</strong> untuk kembali ke Mode Solo.
+        Pilih Room yang tersedia untuk mendengarkan lagu serentak bersama perangkat lain. Pembuatan atau penghapusan Room dilakukan melalui Mode Admin di Tab Room.
       </p>
 
-      <div class="ytm-quick-rooms">
-        <button type="button" class="ytm-pill-btn quick-room-chip" data-room="Lobby">Lobby (Utama)</button>
-        <button type="button" class="ytm-pill-btn quick-room-chip" data-room="RuangKeluarga">RuangKeluarga</button>
-        <button type="button" class="ytm-pill-btn quick-room-chip" data-room="Kafe">Kafe</button>
-        <button type="button" class="ytm-pill-btn quick-room-chip" data-room="TestRoom">TestRoom</button>
-      </div>
+      <div id="room-modal-list" class="ytm-room-modal-list"></div>
 
-      <div class="ytm-modal-form">
-        <label for="room-input" class="ytm-field-label">Nama Live Room</label>
-        <input
-          type="text"
-          id="room-input"
-          class="ytm-text-field"
-          value="Lobby"
-          maxlength="32"
-          placeholder="Contoh: Lobby, TestRoom..."
-        >
-        <label for="room-pin-input" class="ytm-field-label" style="margin-top: 10px;">PIN Akses (Opsional)</label>
-        <input
-          type="password"
-          id="room-pin-input"
-          class="ytm-text-field"
-          maxlength="16"
-          placeholder="Masukkan PIN jika room diproteksi..."
-        >
-        <div id="room-pin-error" class="hidden" style="color: #ff5252; font-size: 13px; margin-top: 8px;"></div>
-        <div class="ytm-modal-actions">
-          <button type="button" id="btn-modal-leave-room" class="ytm-danger-btn hidden">
-            Keluar Room (Mode Solo)
-          </button>
-          <button type="button" id="btn-join-room" class="ytm-primary-btn">
-            Masuk Room Sekarang
-          </button>
-        </div>
+      <div class="ytm-modal-actions">
+        <button type="button" id="btn-modal-leave-room" class="ytm-danger-btn hidden">
+          Keluar Room (Mode Solo)
+        </button>
+        <button type="button" id="btn-modal-goto-room-tab" class="ytm-pill-btn">
+          Kelola di Tab Room
+        </button>
       </div>
     </div>
   </div>
 
-  <!-- Now Playing Full Modal (Opens when clicking bottom player bar) -->
+  <!-- Modal 3: Now Playing Full Modal -->
   <div id="now-playing-modal" class="ytm-modal-backdrop ytm-np-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="np-modal-title">
     <div class="ytm-np-sheet">
       <div class="ytm-np-topbar">
@@ -777,15 +748,23 @@
 
       <div class="ytm-np-body">
         <div class="ytm-np-art-wrap">
-          <img id="np-modal-art" class="ytm-np-art" src="" alt="Artwork Lagu">
+          <img
+            id="np-modal-art"
+            class="ytm-np-art"
+            width="260"
+            height="260"
+            src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260' viewBox='0 0 260 260'%3E%3Crect width='260' height='260' fill='%2318181b'/%3E%3Ccircle cx='130' cy='130' r='58' stroke='%23ff0033' stroke-width='5' fill='none'/%3E%3Ccircle cx='130' cy='130' r='16' fill='%23ffffff'/%3E%3C/svg%3E"
+            alt="Artwork Lagu"
+          >
         </div>
 
         <div class="ytm-np-info">
           <h2 id="np-modal-title" class="ytm-np-title">Pilih lagu di Beranda</h2>
-          <p id="np-modal-artist" class="ytm-np-artist">-</p>
+          <p id="np-modal-artist" class="ytm-np-artist">Mode Solo Aktif</p>
         </div>
 
         <div class="ytm-np-progress-wrap">
+          <label for="np-modal-seek" class="visually-hidden">Posisi lagu</label>
           <input type="range" id="np-modal-seek" class="ytm-np-seek" min="0" max="100" value="0" aria-label="Posisi Lagu">
           <div class="ytm-np-times">
             <span id="np-modal-time-cur">0:00</span>
@@ -826,26 +805,149 @@
 
         <div id="np-modal-details-panel" class="ytm-np-details hidden">
           <div class="ytm-np-detail-grid" id="np-modal-meta"></div>
-          <div class="ytm-np-lyrics-box" id="np-modal-lyrics">Memuat lirik lagu...</div>
+          <div class="ytm-np-lyrics-box" id="np-modal-lyrics">Memuat informasi lagu...</div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Modal Tambah Lagu ke Room -->
+  <!-- Modal 4: Tambah Lagu ke Room -->
   <div id="room-add-music-modal" class="ytm-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="room-add-music-title">
     <div class="ytm-modal-card">
       <div class="ytm-modal-header">
-        <h3 id="room-add-music-title">Tambah Lagu ke Room</h3>
+        <h2 id="room-add-music-title" class="ytm-modal-title">Tambah Lagu ke Room</h2>
         <button type="button" id="btn-close-room-add-music" class="ytm-icon-btn" aria-label="Tutup">&times;</button>
       </div>
-      <div style="margin-bottom: 12px;">
-        <input type="search" id="room-add-music-search" class="ytm-input" placeholder="Cari lagu di Library STB..." autocomplete="off">
+      <div class="ytm-modal-search-row">
+        <label for="room-add-music-search" class="visually-hidden">Cari lagu di Koleksi Lokal</label>
+        <input type="search" id="room-add-music-search" class="ytm-text-field" placeholder="Cari lagu di Koleksi Lokal..." autocomplete="off">
       </div>
-      <div id="room-add-music-list" style="max-height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;"></div>
+      <div id="room-add-music-list" class="ytm-room-add-list"></div>
     </div>
   </div>
 
-  <script src="/app.js?v=3.2.3" defer></script>
+  <!-- Modal 5: Admin PIN & Security Question Recovery -->
+  <div
+    id="admin-modal-backdrop"
+    class="ytm-modal-backdrop hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="admin-modal-title"
+  >
+    <div class="ytm-modal-card ytm-modal-wide">
+      <div class="ytm-modal-header">
+        <h2 id="admin-modal-title" class="ytm-modal-title">Pengaturan &amp; Akses Admin</h2>
+        <button type="button" id="btn-close-admin-modal" class="ytm-icon-btn" aria-label="Tutup dialog Admin">✕</button>
+      </div>
+
+      <div id="admin-modal-feedback" class="ytm-banner ytm-banner-error hidden" role="alert"></div>
+
+      <!-- View 1: First-time Setup -->
+      <div id="admin-view-setup" class="hidden">
+        <p class="ytm-modal-desc">
+          Buat Admin PIN pertama kali untuk membuat atau menghapus Room, menghapus lagu secara permanen, dan menghapus playlist. Pemutaran musik sehari-hari tetap bebas tanpa PIN.
+        </p>
+        <form id="admin-setup-form" class="ytm-modal-form">
+          <label for="admin-setup-pin" class="ytm-field-label">Admin PIN Baru (4 hingga 32 karakter)</label>
+          <input type="password" id="admin-setup-pin" class="ytm-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
+
+          <label for="admin-setup-confirm" class="ytm-field-label">Konfirmasi Admin PIN</label>
+          <input type="password" id="admin-setup-confirm" class="ytm-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
+
+          <label for="admin-setup-question" class="ytm-field-label">Pertanyaan Keamanan (untuk Lupa PIN)</label>
+          <select id="admin-setup-question" class="ytm-text-field" required></select>
+
+          <label for="admin-setup-answer" class="ytm-field-label">Jawaban Keamanan</label>
+          <input type="text" id="admin-setup-answer" class="ytm-text-field" minlength="2" maxlength="120" required placeholder="Ketik jawaban yang mudah Anda ingat...">
+
+          <div class="ytm-modal-actions">
+            <button type="submit" class="ytm-primary-btn">Simpan Admin PIN</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- View 2: Unlock Admin -->
+      <div id="admin-view-unlock" class="hidden">
+        <p class="ytm-modal-desc">
+          Masukkan Admin PIN untuk membuka fitur buat/hapus Room, hapus lagu permanen, hapus playlist, dan ubah PIN Admin.
+        </p>
+        <form id="admin-unlock-form" class="ytm-modal-form">
+          <label for="admin-unlock-pin" class="ytm-field-label">Admin PIN</label>
+          <input type="password" id="admin-unlock-pin" class="ytm-text-field" maxlength="32" required placeholder="Masukkan Admin PIN..." autocomplete="current-password">
+          <div class="ytm-modal-actions">
+            <button type="button" id="btn-admin-forgot" class="ytm-pill-btn">Lupa Admin PIN?</button>
+            <button type="submit" class="ytm-primary-btn">Buka Mode Admin</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- View 3: Forgot PIN (Security Question Reset) -->
+      <div id="admin-view-forgot" class="hidden">
+        <p class="ytm-modal-desc">
+          Jawab pertanyaan keamanan yang telah Anda pilih sebelumnya untuk menyetel Admin PIN baru.
+        </p>
+        <div class="ytm-security-q-box">
+          <span class="ytm-field-label">Pertanyaan Keamanan</span>
+          <p id="admin-forgot-question-text" class="ytm-security-q-text">-</p>
+        </div>
+        <form id="admin-forgot-form" class="ytm-modal-form">
+          <label for="admin-forgot-answer" class="ytm-field-label">Jawaban Keamanan</label>
+          <input type="text" id="admin-forgot-answer" class="ytm-text-field" minlength="2" maxlength="120" required placeholder="Ketik jawaban Anda...">
+
+          <label for="admin-forgot-new-pin" class="ytm-field-label">Admin PIN Baru (4 hingga 32 karakter)</label>
+          <input type="password" id="admin-forgot-new-pin" class="ytm-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
+
+          <label for="admin-forgot-confirm-pin" class="ytm-field-label">Konfirmasi Admin PIN Baru</label>
+          <input type="password" id="admin-forgot-confirm-pin" class="ytm-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
+
+          <div class="ytm-modal-actions">
+            <button type="button" id="btn-admin-forgot-back" class="ytm-pill-btn">Kembali ke Login</button>
+            <button type="submit" class="ytm-primary-btn">Reset Admin PIN</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- View 4: Admin Active Panel -->
+      <div id="admin-view-panel" class="hidden">
+        <div class="ytm-admin-active-card">
+          <strong>Mode Admin Aktif</strong>
+          <p class="ytm-muted-sm">Anda memiliki akses penuh untuk membuat/menghapus Room, menghapus lagu dari disk, dan menghapus playlist.</p>
+        </div>
+
+        <div id="admin-recovery-missing-box" class="ytm-admin-subbox hidden">
+          <p class="ytm-modal-desc">
+            PIN Admin diatur dari konfigurasi server tanpa pertanyaan keamanan. Pilih pertanyaan keamanan sekarang agar Anda bisa mereset PIN jika lupa.
+          </p>
+          <form id="admin-recovery-setup-form" class="ytm-modal-form">
+            <label for="admin-recovery-question" class="ytm-field-label">Pilih Pertanyaan Keamanan</label>
+            <select id="admin-recovery-question" class="ytm-text-field" required></select>
+
+            <label for="admin-recovery-answer" class="ytm-field-label">Jawaban Keamanan</label>
+            <input type="text" id="admin-recovery-answer" class="ytm-text-field" minlength="2" maxlength="120" required placeholder="Ketik jawaban keamanan...">
+
+            <div class="ytm-modal-actions">
+              <button type="submit" class="ytm-primary-btn">Simpan Pertanyaan Keamanan</button>
+            </div>
+          </form>
+        </div>
+
+        <form id="admin-change-pin-form" class="ytm-modal-form ytm-admin-subbox">
+          <h3 class="ytm-sub-heading">Ubah Admin PIN</h3>
+          <label for="admin-change-new-pin" class="ytm-field-label">Admin PIN Baru (4 hingga 32 karakter)</label>
+          <input type="password" id="admin-change-new-pin" class="ytm-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
+
+          <label for="admin-change-confirm-pin" class="ytm-field-label">Konfirmasi Admin PIN Baru</label>
+          <input type="password" id="admin-change-confirm-pin" class="ytm-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
+
+          <div class="ytm-modal-actions">
+            <button type="button" id="btn-admin-lock" class="ytm-danger-btn">Kunci Admin</button>
+            <button type="submit" class="ytm-primary-btn">Ubah Admin PIN</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js?v=3.3.0" defer></script>
 </body>
 </html>

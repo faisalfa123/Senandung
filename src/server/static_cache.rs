@@ -37,7 +37,7 @@ fn serve_embedded_path(path: &str, req_headers: &HeaderMap) -> Response {
 
     // Always revalidate with ETag ("no-cache, must-revalidate"):
     // If file is unchanged, server returns 304 Not Modified in <0.5ms.
-    // If binary was updated via Mastermind, browser immediately receives the new CSS/JS.
+    // After a binary upgrade, the browser immediately receives the updated UI assets.
     let cache_header = "public, no-cache, must-revalidate";
 
     if let Some(if_none_match) = req_headers
@@ -88,5 +88,5 @@ pub fn generate_etag(data: &[u8]) -> String {
         hash ^= b as u64;
         hash = hash.wrapping_mul(0x100000001b3);
     }
-    format!("\"v301-{:016x}-{}\"", hash, data.len())
+    format!("\"v{}-{:016x}-{}\"", env!("CARGO_PKG_VERSION"), hash, data.len())
 }

@@ -24,20 +24,11 @@ static DEDUP_STATE: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
 /// Initializes structured logging with default level `WARN` to protect SD Cards from write exhaustion.
 /// If `SENANDUNG_LOG_FILE=1` or `--log-file` is enabled, uses a bounded size-rotated writer (max 2MB)
 /// that degrades gracefully to `stderr` (`systemd-journald`) on `ENOSPC` (disk full).
-pub fn init_logging() {
+pub fn init_logging(use_file_log: bool, log_dir: &Path) {
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("warn"));
 
-    let use_file_log = env::var("SENANDUNG_LOG_FILE")
-        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-        .unwrap_or(false)
-        || env::args().any(|a| a == "--log-file");
-
     if use_file_log {
-        let log_dir = env::var("SENANDUNG_LOG_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from("/var/log/senandung"));
-
         let use_daily_appender = env::var("SENANDUNG_LOG_DAILY")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false);
@@ -45,10 +36,10 @@ pub fn init_logging() {
         if use_daily_appender {
             let file_appender = RollingFileAppender::new(
                 Rotation::DAILY,
-                &log_dir,
+                log_dir,
                 "senandung.log",
             );
-            let _ = prune_old_logs(&log_dir, MAX_ROTATED_FILES);
+            let _ = prune_old_logs(log_dir, MAX_ROTATED_FILES);
             let _ = fmt()
                 .with_env_filter(filter)
                 .with_target(false)
@@ -58,7 +49,7 @@ pub fn init_logging() {
             return;
         }
 
-        if let Ok(writer) = BoundedResilientLogWriter::new(&log_dir, "senandung.log") {
+        if let Ok(writer) = BoundedResilientLogWriter::new(log_dir, "senandung.log") {
             let make_writer = Mutex::new(writer);
             let _ = fmt()
                 .with_env_filter(filter)

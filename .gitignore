@@ -1,10 +1,10 @@
-# Senandung Configuration & Build Ignore (v3.0.1-nightly-dev)
+# Senandung Configuration & Build Ignore (v3.3.0)
 
 # Rust build artifacts
 /target/
 /senandung
 dist/
-!bin/senandung-linux-*
+bin/
 
 # Runtime data & Sled embedded database
 data/

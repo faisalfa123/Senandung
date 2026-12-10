@@ -1,149 +1,360 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -euo pipefail
 
 # ==============================================================================
-# SENANDUNG v3.0.1-nightly-dev (Rust) — Native DietPi / Linux Installer
-# Target Hardware: STB HG680P (Amlogic S905X) / Odroid C2 / x86_64
+# SENANDUNG v3.3.0 (Rust) - Native Linux Installer (System & User Mode)
+# Targets: STB / SBC (DietPi, Armbian ARM64/ARMv7) & Server/Desktop Linux (x86_64)
 # ==============================================================================
 
 REPO="faisalfa123/Senandung"
-VERSION="v3.0.1-nightly-dev"
+USER_MODE=0
+FORCE_BUILD=0
+VERSION=""
+HOST="${HOST:-0.0.0.0}"
 PORT="${PORT:-8989}"
-DATA_DIR="${DATA_DIR:-/var/lib/senandung}"
-CACHE_DIR="${CACHE_DIR:-/var/cache/senandung}"
-LOG_DIR="${LOG_DIR:-/var/log/senandung}"
-PRIMARY_MUSIC_DIR="${SENANDUNG_MUSIC_DIR:-/mnt/hdd1/senandung/tracks}"
+DATA_DIR="${DATA_DIR:-}"
+CACHE_DIR="${CACHE_DIR:-}"
+LOG_DIR="${LOG_DIR:-}"
+MUSIC_DIR="${SENANDUNG_MUSIC_DIR:-}"
 
-echo "🎵 Memulai instalasi Senandung ${VERSION} (Rust Edition)..."
+run_priv() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$@"
+  else
+    echo "ERROR: Akses root diperlukan. Jalankan sebagai root, gunakan sudo, atau tambahkan flag --user."
+    exit 1
+  fi
+}
 
-# 1. Deteksi arsitektur
+print_usage() {
+  cat <<'EOF'
+Senandung Native Linux Installer (v3.3.0)
+
+Penggunaan:
+  ./scripts/install.sh [OPSI]
+
+Opsi:
+  --user              Install non-root ke direktori user (~/.local/bin & systemd --user)
+  --build             Kompilasi langsung dari source Rust lokal (cargo build --release)
+  --version <TAG>     Versi rilis GitHub yang diunduh (default: rilis terbaru atau build lokal)
+  --host <IP>         Alamat IP bind server (default: 0.0.0.0)
+  --port <PORT>       Port HTTP & WebSocket (default: 8989)
+  --music-dir <DIR>   Folder utama penyimpanan musik
+  --data-dir <DIR>    Folder database Sled state.db
+  -h, --help          Tampilkan bantuan ini
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --user)
+      USER_MODE=1
+      ;;
+    --build)
+      FORCE_BUILD=1
+      ;;
+    --version)
+      shift
+      VERSION="${1:-}"
+      ;;
+    --host)
+      shift
+      HOST="${1:-0.0.0.0}"
+      ;;
+    --port)
+      shift
+      PORT="${1:-8989}"
+      ;;
+    --music-dir)
+      shift
+      MUSIC_DIR="${1:-}"
+      ;;
+    --data-dir)
+      shift
+      DATA_DIR="${1:-}"
+      ;;
+    -h|--help)
+      print_usage
+      exit 0
+      ;;
+    *)
+      echo "Opsi tidak dikenal: $1"
+      print_usage
+      exit 1
+      ;;
+  esac
+  shift
+done
+
+echo "Memulai instalasi Senandung Native Linux..."
+
+# 1. Deteksi arsitektur CPU
 ARCH=$(uname -m)
 case "$ARCH" in
-    aarch64|arm64)
-        BINARY="senandung-linux-arm64"
-        ;;
-    armv7l|armv7)
-        BINARY="senandung-linux-armv7l"
-        ;;
-    x86_64|amd64)
-        BINARY="senandung-linux-x86_64"
-        ;;
-    *)
-        echo "❌ Unsupported architecture: $ARCH"
-        exit 1
-        ;;
+  aarch64|arm64)
+    ASSET_NAME="senandung-linux-arm64"
+    ;;
+  armv7l|armv7)
+    ASSET_NAME="senandung-linux-armv7l"
+    ;;
+  x86_64|amd64)
+    ASSET_NAME="senandung-linux-x86_64"
+    ;;
+  *)
+    echo "ERROR: Arsitektur tidak didukung: $ARCH"
+    exit 1
+    ;;
 esac
+echo "[1/6] Arsitektur terdeteksi: ${ARCH} (${ASSET_NAME})"
 
-echo "✅ Arsitektur terdeteksi: ${ARCH} -> target binary: ${BINARY}"
-
-mkdir -p bin
-
-# 2. Cari binary lokal, download pre-compiled dari GitHub Releases, atau compile dari source
-if [ -f "target/release/senandung" ] && [ ! -f "bin/$BINARY" ]; then
-    cp target/release/senandung "bin/$BINARY"
-fi
-
-if [ ! -f "bin/$BINARY" ]; then
-    echo "⚠️  Binary lokal bin/$BINARY belum tersedia."
-    echo -n "Apakah Anda ingin compile langsung dari source Rust sekarang? (y/n) [default: n]: "
-    read -r response || response="n"
-    if [ "$response" = "y" ] || [ "$response" = "Y" ]; then
-        if ! command -v cargo >/dev/null 2>&1; then
-            echo "❌ Toolchain Rust (cargo) tidak ditemukan. Silakan install rustup terlebih dahulu."
-            exit 1
-        fi
-        echo "🦀 Mengompilasi Senandung dengan profil release (LTO + Strip)..."
-        cargo build --release
-        cp target/release/senandung "bin/$BINARY"
+# 2. Tentukan path berdasarkan mode System vs User
+if [ "$USER_MODE" -eq 1 ]; then
+  BIN_DEST="${HOME}/.local/bin/senandung"
+  ENV_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/senandung"
+  ENV_FILE="${ENV_DIR}/config.env"
+  DATA_DIR="${DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/senandung}"
+  CACHE_DIR="${CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/senandung}"
+  LOG_DIR="${LOG_DIR:-${DATA_DIR}/logs}"
+  if [ -z "$MUSIC_DIR" ]; then
+    if [ -d "${HOME}/Music" ]; then
+      MUSIC_DIR="${HOME}/Music/senandung"
     else
-        RELEASE_URL="https://github.com/${REPO}/releases/download/${VERSION}/${BINARY}"
-        echo "⬇️  Mengunduh binary pre-compiled dari ${RELEASE_URL}..."
-        if command -v curl >/dev/null 2>&1; then
-            curl -fL --retry 2 -o "bin/$BINARY" "$RELEASE_URL"
-        elif command -v wget >/dev/null 2>&1; then
-            wget -qO "bin/$BINARY" "$RELEASE_URL"
-        else
-            echo "❌ curl atau wget tidak ditemukan."
-            exit 1
-        fi
+      MUSIC_DIR="${DATA_DIR}/tracks"
     fi
+  fi
+  SYSTEMD_UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  UNIT_FILE="${SYSTEMD_UNIT_DIR}/senandung.service"
+else
+  BIN_DEST="/usr/local/bin/senandung"
+  ENV_DIR="/etc/senandung"
+  ENV_FILE="${ENV_DIR}/senandung.env"
+  DATA_DIR="${DATA_DIR:-/var/lib/senandung}"
+  CACHE_DIR="${CACHE_DIR:-/var/cache/senandung}"
+  LOG_DIR="${LOG_DIR:-/var/log/senandung}"
+  if [ -z "$MUSIC_DIR" ]; then
+    if [ -d "/mnt/hdd1" ]; then
+      MUSIC_DIR="/mnt/hdd1/senandung"
+    else
+      MUSIC_DIR="${DATA_DIR}/tracks"
+    fi
+  fi
+  SYSTEMD_UNIT_DIR="/etc/systemd/system"
+  UNIT_FILE="${SYSTEMD_UNIT_DIR}/senandung.service"
 fi
 
-# 3. Install binary ke /usr/local/bin/senandung
-echo "📦 Memasang binary ke /usr/local/bin/senandung..."
-sudo cp "bin/$BINARY" /usr/local/bin/senandung
-sudo chmod +x /usr/local/bin/senandung
-
-# 4. Buat user sistem & folder data, cache, log, serta fallback musik
-if ! id -u senandung >/dev/null 2>&1; then
-    echo "👤 Membuat system user 'senandung'..."
-    sudo useradd --system --no-create-home --shell /usr/sbin/nologin senandung || true
+# 3. Cek dependensi runtime Linux (curl, ffmpeg, yt-dlp)
+echo "[2/6] Memeriksa dependensi sistem (curl, ffmpeg, yt-dlp)..."
+MISSING_PKGS=()
+for cmd in curl ffmpeg; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    MISSING_PKGS+=("$cmd")
+  fi
+done
+if ! command -v yt-dlp >/dev/null 2>&1; then
+  MISSING_PKGS+=("yt-dlp")
 fi
 
-echo "📁 Menyiapkan direktori sistem..."
-sudo mkdir -p "$DATA_DIR/tracks"
-sudo mkdir -p "$CACHE_DIR/thumbnails"
-sudo mkdir -p "$LOG_DIR"
-
-if [ -d "/mnt/hdd1" ]; then
-    sudo mkdir -p "$PRIMARY_MUSIC_DIR" || true
-    sudo chown -R senandung:senandung "/mnt/hdd1/senandung" 2>/dev/null || true
+if [ "${#MISSING_PKGS[@]}" -gt 0 ]; then
+  echo "PERINGATAN: Dependensi belum terpasang: ${MISSING_PKGS[*]}"
+  echo "  Fitur pencarian/unduhan YouTube membutuhkan yt-dlp dan ffmpeg."
+  if [ "$USER_MODE" -eq 0 ] && command -v apt-get >/dev/null 2>&1; then
+    if [ -t 0 ]; then
+      printf "Pasang paket yang kurang lewat apt-get sekarang? (y/n) [n]: "
+      read -r ans || ans="n"
+      if [ "$ans" = "y" ] || [ "$ans" = "Y" ]; then
+        run_priv apt-get update && run_priv apt-get install -y "${MISSING_PKGS[@]}" || true
+      fi
+    else
+      echo "  Jalankan: sudo apt-get update && sudo apt-get install -y ${MISSING_PKGS[*]}"
+    fi
+  else
+    echo "  Pasang secara manual melalui package manager distro Anda (apt / pacman / dnf / pipx)."
+  fi
+else
+  echo "  Semua dependensi utama (curl, ffmpeg, yt-dlp) tersedia."
 fi
 
-sudo chown -R senandung:senandung "$DATA_DIR" "$CACHE_DIR" "$LOG_DIR" 2>/dev/null || true
+# 4. Siapkan binary (compile lokal atau download dari GitHub Releases)
+echo "[3/6] Menyiapkan binary Senandung..."
+TMP_BIN=""
+cleanup_tmp() {
+  if [ -n "$TMP_BIN" ] && [ -f "$TMP_BIN" ]; then
+    rm -f "$TMP_BIN"
+  fi
+}
+trap cleanup_tmp EXIT
 
-# 5. Buat systemd service
-echo "⚙️  Mengonfigurasi systemd service (/etc/systemd/system/senandung.service)..."
-sudo tee /etc/systemd/system/senandung.service > /dev/null <<EOF
+if [ "$FORCE_BUILD" -eq 1 ]; then
+  if ! command -v cargo >/dev/null 2>&1; then
+    echo "ERROR: cargo tidak ditemukan untuk kompilasi dari source."
+    exit 1
+  fi
+  cargo build --release
+  SOURCE_BIN="target/release/senandung"
+elif [ -f "Cargo.toml" ] && command -v cargo >/dev/null 2>&1 && [ -z "$VERSION" ]; then
+  if [ -f "target/release/senandung" ]; then
+    SOURCE_BIN="target/release/senandung"
+    echo "  Menggunakan binary lokal target/release/senandung."
+  else
+    echo "  Toolchain Rust terdeteksi di direktori repo. Mengompilasi release binary..."
+    cargo build --release
+    SOURCE_BIN="target/release/senandung"
+  fi
+else
+  if [ -z "$VERSION" ]; then
+    if command -v curl >/dev/null 2>&1; then
+      VERSION=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1 || true)
+    fi
+    if [ -z "$VERSION" ]; then
+      VERSION="v3.3.0"
+    fi
+  fi
+  RELEASE_URL="https://github.com/${REPO}/releases/download/${VERSION}/${ASSET_NAME}"
+  TMP_BIN=$(mktemp /tmp/senandung.XXXXXX)
+  echo "  Mengunduh binary dari ${RELEASE_URL}..."
+  if command -v curl >/dev/null 2>&1; then
+    curl -fL --retry 2 -o "$TMP_BIN" "$RELEASE_URL"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -qO "$TMP_BIN" "$RELEASE_URL"
+  else
+    echo "ERROR: curl atau wget diperlukan untuk mengunduh binary."
+    exit 1
+  fi
+  SOURCE_BIN="$TMP_BIN"
+fi
+
+# 5. Pasang binary & siapkan direktori serta file konfigurasi .env
+echo "[4/6] Memasang binary dan direktori penyimpanan..."
+if [ "$USER_MODE" -eq 1 ]; then
+  mkdir -p "$(dirname "$BIN_DEST")" "$ENV_DIR" "$DATA_DIR/tracks" "$CACHE_DIR/thumbnails" "$LOG_DIR" "$MUSIC_DIR" "$SYSTEMD_UNIT_DIR"
+  cp "$SOURCE_BIN" "$BIN_DEST"
+  chmod +x "$BIN_DEST"
+else
+  run_priv cp "$SOURCE_BIN" "$BIN_DEST"
+  run_priv chmod +x "$BIN_DEST"
+  if ! id -u senandung >/dev/null 2>&1; then
+    echo "  Membuat system user 'senandung'..."
+    run_priv useradd --system --no-create-home --shell /usr/sbin/nologin senandung || true
+  fi
+  run_priv mkdir -p "$ENV_DIR" "$DATA_DIR/tracks" "$CACHE_DIR/thumbnails" "$LOG_DIR" "$MUSIC_DIR"
+  run_priv chown -R senandung:senandung "$DATA_DIR" "$CACHE_DIR" "$LOG_DIR" 2>/dev/null || true
+  run_priv chown -R senandung:senandung "$MUSIC_DIR" 2>/dev/null || true
+fi
+
+write_env_template() {
+  cat <<EOF
+# Konfigurasi Native Linux Senandung v3.3.0
+HOST=${HOST}
+PORT=${PORT}
+DATA_DIR=${DATA_DIR}
+SENANDUNG_MUSIC_DIR=${MUSIC_DIR}
+SENANDUNG_FALLBACK_MUSIC_DIR=${DATA_DIR}/tracks
+CACHE_DIR=${CACHE_DIR}
+SENANDUNG_LOG_DIR=${LOG_DIR}
+SENANDUNG_THUMB_CACHE_MB=20
+RUST_LOG=warn
+# Opsional: seed Admin PIN awal jika belum pernah diatur di database
+# SENANDUNG_ADMIN_PIN=
+EOF
+}
+
+if [ "$USER_MODE" -eq 1 ]; then
+  if [ ! -f "$ENV_FILE" ]; then
+    write_env_template > "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+  else
+    echo "  File konfigurasi $ENV_FILE sudah ada, mempertahankan pengaturan lama."
+  fi
+else
+  if [ ! -f "$ENV_FILE" ]; then
+    write_env_template | run_priv tee "$ENV_FILE" >/dev/null
+    run_priv chmod 640 "$ENV_FILE"
+    run_priv chown root:senandung "$ENV_FILE" 2>/dev/null || true
+  else
+    echo "  File konfigurasi $ENV_FILE sudah ada, mempertahankan pengaturan lama."
+  fi
+fi
+
+# 6. Konfigurasi systemd unit (memori aman agar child process yt-dlp & ffmpeg tidak OOM)
+echo "[5/6] Mengonfigurasi systemd service (${UNIT_FILE})..."
+if [ "$USER_MODE" -eq 1 ]; then
+  cat <<EOF > "$UNIT_FILE"
 [Unit]
-Description=Senandung Music Server (Rust v3.0.1-nightly-dev)
-After=network.target
+Description=Senandung Music Server (Native Linux User Service)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=${ENV_FILE}
+ExecStart=${BIN_DEST} --env-file ${ENV_FILE}
+Restart=on-failure
+RestartSec=5
+MemoryHigh=128M
+MemoryMax=512M
+CPUQuota=80%
+
+[Install]
+WantedBy=default.target
+EOF
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user daemon-reload || true
+    systemctl --user enable --now senandung.service || true
+  fi
+else
+  run_priv tee "$UNIT_FILE" >/dev/null <<EOF
+[Unit]
+Description=Senandung Music Server (Native Linux v3.3.0)
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
 User=senandung
-Environment="PORT=${PORT}"
-Environment="DATA_DIR=${DATA_DIR}"
-Environment="SENANDUNG_MUSIC_DIR=${PRIMARY_MUSIC_DIR}"
-Environment="RUST_LOG=warn"
-ExecStart=/usr/local/bin/senandung --port ${PORT} --data-dir ${DATA_DIR} --music-dir ${PRIMARY_MUSIC_DIR}
+Group=senandung
+EnvironmentFile=${ENV_FILE}
+ExecStart=${BIN_DEST} --env-file ${ENV_FILE}
 Restart=on-failure
 RestartSec=5
 Nice=0
 IOSchedulingClass=best-effort
 LimitNOFILE=65536
-MemoryMax=48M
-CPUQuota=50%
+MemoryHigh=128M
+MemoryMax=512M
+CPUQuota=80%
 
 [Install]
 WantedBy=multi-user.target
 EOF
-
-# 6. Enable dan start service
-echo "🚀 Mengaktifkan dan menjalankan layanan senandung..."
-sudo systemctl daemon-reload
-sudo systemctl enable senandung
-sudo systemctl restart senandung
-
-# 7. Jalankan registrasi Mastermind jika script tersedia
-if [ -x "scripts/mastermind.sh" ]; then
-    ./scripts/mastermind.sh || true
+  if command -v systemctl >/dev/null 2>&1; then
+    run_priv systemctl daemon-reload
+    run_priv systemctl enable senandung.service
+    run_priv systemctl restart senandung.service
+  fi
 fi
 
-# 8. Tampilkan URL akses lokal dan Tailscale
-LOCAL_IP=$(hostname -I 2>/dev/null | awk '{print $1}')
+# 7. Ringkasan akhir
+echo "[6/6] Verifikasi instalasi..."
+"$BIN_DEST" --version || true
+
+LOCAL_IP=$(hostname -I 2>/dev/null | awk '{print $1}' || true)
 if [ -z "${LOCAL_IP:-}" ]; then
-    LOCAL_IP="127.0.0.1"
+  LOCAL_IP="127.0.0.1"
 fi
-TAILSCALE_IP=$(tailscale ip -4 2>/dev/null || echo "not configured")
+TAILSCALE_IP=$(tailscale ip -4 2>/dev/null || true)
 
 echo ""
 echo "=========================================================="
-echo "✅ Instalasi Senandung ${VERSION} berhasil!"
-echo "🌐 Akses Lokal     : http://${LOCAL_IP}:${PORT}"
-if [ "$TAILSCALE_IP" != "not configured" ] && [ -n "$TAILSCALE_IP" ]; then
-    echo "🌐 Akses Tailscale : http://${TAILSCALE_IP}:${PORT}"
+echo "Instalasi Senandung Native Linux selesai!"
+echo "Mode             : $([ "$USER_MODE" -eq 1 ] && echo 'User Service (--user)' || echo 'System Service (systemd)')"
+echo "Akses Lokal      : http://${LOCAL_IP}:${PORT}"
+if [ -n "${TAILSCALE_IP:-}" ]; then
+  echo "Akses Tailscale  : http://${TAILSCALE_IP}:${PORT}"
 fi
-echo "💾 Data & Sled DB  : ${DATA_DIR}/state.db"
-echo "🎵 Penyimpanan MP3 : ${PRIMARY_MUSIC_DIR} (Auto-Reroute ke ${DATA_DIR}/tracks jika HDD lepas)"
+echo "File Konfigurasi : ${ENV_FILE}"
+echo "Database Sled    : ${DATA_DIR}/state.db"
+echo "Folder Musik     : ${MUSIC_DIR}"
+echo "Cek Diagnostik   : ${BIN_DEST} --check --env-file ${ENV_FILE}"
 echo "=========================================================="

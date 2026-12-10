@@ -3,47 +3,68 @@ mod logging;
 mod server;
 mod utils;
 
-use std::collections::HashMap;
-use std::net::SocketAddr;
+use std::collections::{HashMap, HashSet};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
 use anyhow::Result;
-use axum::{
-    routing::{delete, get, post},
-    Router,
-};
 use tokio::sync::{broadcast, Mutex, RwLock};
-use tower_http::{
-    compression::CompressionLayer,
-    cors::{Any, CorsLayer},
-};
 
 use crate::core::{
+    admin::{seed_admin_from_config, AdminRateLimiter},
     cache::ThumbnailCache,
     db::Database,
-    state::{AppState, RoomBroadcastEvent, DEFAULT_ROOM_ID},
+    state::{AppState, RoomBroadcastEvent},
 };
 use crate::logging::{init_logging, safe_log_error};
 use crate::server::{
-    api::{
-        add_playlist_track_handler, delete_playlist_handler, download_status_handler,
-        enqueue_download_handler, health_handler, list_playlists_handler, list_tracks_handler,
-        migrate_playlists_handler, remove_playlist_track_handler, remove_room_pin_handler,
-        search_handler, set_room_pin_handler, stream_track_handler, thumbnail_handler,
-    },
+    build_router,
     downloader::{run_download_worker, spawn_download_worker},
-    static_cache::{serve_index_handler, serve_static_asset_handler},
-    ws::ws_handler,
 };
-use crate::utils::system::AppConfig;
+use crate::utils::system::{
+    print_help, print_version, run_environment_check, AppConfig, CliAction,
+};
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() -> Result<()> {
-    init_logging();
+    let (cli_action, config) = AppConfig::parse_cli_and_config();
 
-    let config = AppConfig::from_env_and_args();
+    match cli_action {
+        CliAction::ShowHelp => {
+            print_help();
+            return Ok(());
+        }
+        CliAction::ShowVersion => {
+            print_version();
+            return Ok(());
+        }
+        CliAction::CheckEnvironment => {
+            let code = run_environment_check(&config);
+            std::process::exit(code);
+        }
+        CliAction::ResetAdmin => {
+            let db = Database::open(&config.data_dir)?;
+            db.clear_admin_config()?;
+            db.flush_async().await?;
+            println!(
+                "Admin PIN dan pertanyaan keamanan telah dihapus dari {}.",
+                db.db_path.display()
+            );
+            println!("Silakan buka antarmuka web Senandung untuk mengatur Admin PIN baru.");
+            return Ok(());
+        }
+        CliAction::Run => {}
+    }
+
+    init_logging(config.log_file, &config.log_dir);
+
     let db = Arc::new(Database::open(&config.data_dir)?);
-    let thumbnail_cache = Arc::new(Mutex::new(ThumbnailCache::new(&config.cache_dir, config.thumb_cache_mb)));
+    seed_admin_from_config(&db, &config);
+
+    let thumbnail_cache = Arc::new(Mutex::new(ThumbnailCache::new(
+        &config.cache_dir,
+        config.thumb_cache_mb,
+    )));
 
     let (download_tx, download_rx) = spawn_download_worker();
     let (global_tx, _) = broadcast::channel(32);
@@ -53,16 +74,25 @@ async fn main() -> Result<()> {
         db: db.clone(),
         rooms: Arc::new(RwLock::new(HashMap::new())),
         downloads: Arc::new(RwLock::new(HashMap::new())),
+        in_flight_downloads: Arc::new(Mutex::new(HashSet::new())),
         download_tx,
         global_tx: global_tx.clone(),
         thumbnail_cache,
+        admin_limiter: Arc::new(Mutex::new(AdminRateLimiter::new())),
     };
 
-    // Auto-scan local HDD1 & music directories at startup
-    let discovered_tracks = crate::utils::system::scan_local_music_dirs(&config, &db);
+    // Auto-scan local music directories on blocking thread pool at startup
+    let scan_cfg = config.clone();
+    let scan_db = db.clone();
+    let discovered_tracks = tokio::task::spawn_blocking(move || {
+        crate::utils::system::scan_local_music_dirs(&scan_cfg, &scan_db)
+    })
+    .await
+    .unwrap_or_default();
 
-    // Pre-initialize default Lobby room from Sled DB (and seed with discovered HDD tracks if room is empty)
-    let lobby_handle = app_state.get_or_create_room(DEFAULT_ROOM_ID).await;
+    // Pre-initialize Lobby and all persisted rooms (seed Lobby if empty and tracks exist)
+    app_state.load_persisted_rooms().await;
+    let lobby_handle = app_state.ensure_default_lobby().await;
     {
         let mut lobby_state = lobby_handle.state.write().await;
         if lobby_state.playlist.is_empty() && !discovered_tracks.is_empty() {
@@ -73,53 +103,34 @@ async fn main() -> Result<()> {
         }
     }
 
-    // Spawn background download worker pool (Semaphore 2, nice -n 19 ionice -c 3)
+    // Spawn background download worker pool
     let worker_state = app_state.clone();
     tokio::spawn(async move {
         run_download_worker(download_rx, worker_state).await;
     });
 
-    // Spawn periodic storage health check and auto-migrate task (Phase 5 Task 5.3)
+    // Spawn periodic storage health check and auto-migrate task
     crate::utils::system::start_storage_health_checker(config.clone(), db.clone());
 
-    let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
+    let app = build_router(app_state.clone());
 
-    let app = Router::new()
-        .route("/", get(serve_index_handler))
-        .route("/api/v1/health", get(health_handler))
-        .route("/api/v1/search", get(search_handler))
-        .route("/api/v1/download", post(enqueue_download_handler))
-        .route("/api/v1/downloads", get(server::api::list_downloads_handler))
-        .route("/api/v1/download/status/:id", get(download_status_handler))
-        .route("/api/v1/tracks", get(list_tracks_handler))
-        .route("/api/v1/playlists", get(list_playlists_handler))
-        .route("/api/v1/playlists/:name/tracks", post(add_playlist_track_handler))
-        .route("/api/v1/playlists/:name/tracks/:track_id", delete(remove_playlist_track_handler))
-        .route("/api/v1/playlists/:name", delete(delete_playlist_handler))
-        .route("/api/v1/migrate-playlists", post(migrate_playlists_handler))
-        .route("/api/v1/rooms/:id/pin", post(set_room_pin_handler))
-        .route("/api/v1/rooms/:id/pin", delete(remove_room_pin_handler))
-        .route("/api/v1/stream/:track_id", get(stream_track_handler))
-        .route("/api/v1/thumbnail/:id", get(thumbnail_handler))
-        .route("/api/v1/artwork/:id", get(thumbnail_handler))
-        .route("/ws", get(ws_handler))
-        .route("/*path", get(serve_static_asset_handler))
-        .layer(CompressionLayer::new())
-        .layer(cors)
-        .with_state(app_state.clone());
-
-    let addr = SocketAddr::from(([0, 0, 0, 0], config.port));
+    let ip: IpAddr = config
+        .host
+        .parse()
+        .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+    let addr = SocketAddr::new(ip, config.port);
     let listener = tokio::net::TcpListener::bind(addr).await?;
+    tracing::info!(
+        "Senandung v{} listening on http://{}",
+        env!("CARGO_PKG_VERSION"),
+        addr
+    );
 
     let shutdown_state = app_state.clone();
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal(shutdown_state))
         .await?;
 
-    // Final DB flush after HTTP server drains connections
     let _ = db.flush_async().await;
     Ok(())
 }
@@ -146,12 +157,10 @@ async fn shutdown_signal(state: AppState) {
         _ = terminate => {},
     }
 
-    // Broadcast shutdown notification to all active WebSocket connections
     let _ = state.global_tx.send(RoomBroadcastEvent::ServerShutdown {
         message: "server shutting down".to_string(),
     });
 
-    // Persist all active room states and flush Sled DB
     let rooms = state.rooms.read().await;
     for handle in rooms.values() {
         let r_state = handle.state.read().await;

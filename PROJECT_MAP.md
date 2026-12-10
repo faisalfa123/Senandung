@@ -1,62 +1,64 @@
-# 🗺️ PROJECT MAP - SENANDUNG v3.0.5 Main/Stable
+# PROJECT MAP - SENANDUNG v3.3.0 (Native Linux Edition)
 
-> **PANDUAN NAVIGASI FILE — JANGAN SCAN REPO, GUNAKAN FILE INI**
+> **PANDUAN NAVIGASI FILE - GUNAKAN FILE INI UNTUK MENEMUKAN MODUL KUNCI**
 
-## 📁 Struktur Direktori
+## Struktur Direktori
 
 ```text
-senandung/
+Senandung/
 ├── .antigravity/
-│   └── rules.md              # Protokol eksekusi AI
+│   └── rules.md              # Protokol eksekusi & quality standards
+├── .github/
+│   ├── RELEASE_RULES.md      # Aturan rilis dan sinkronisasi versi
+│   └── workflows/build.yml   # CI/CD test & build multi-arch Linux releases
 ├── src/
-│   ├── main.rs               # Entry point, Axum router, worker pool, periodic storage checker
+│   ├── main.rs               # Entry point, CLI action dispatch, Axum server & graceful shutdown
+│   ├── lib.rs                # Library exports untuk integration tests
 │   ├── server/
-│   │   ├── api.rs            # REST endpoints (playlists, PIN, search, download, health, stream)
-│   │   ├── ws.rs             # WebSocket handler (Live Room, Multi-Sample NTP sync, Delta updates, PIN)
-│   │   ├── downloader.rs     # yt-dlp wrapper async (concurrent pool Semaphore 2, nice 19)
-│   │   └── static_cache.rs   # Handler file statis dari RAM (Tier 1 caching)
+│   │   ├── mod.rs            # Shared build_router (stream route dipisah dari CompressionLayer)
+│   │   ├── api.rs            # REST API (Admin PIN, Room CRUD, Track delete, Playlists, Stream 8KB Range)
+│   │   ├── ws.rs             # WebSocket handler (Solo isolation, Room sync, add_track, prev_track)
+│   │   ├── downloader.rs     # YouTube search (Innertube) & yt-dlp worker (nice/ionice, in-flight dedup)
+│   │   └── static_cache.rs   # Handler file statis UI dari RAM via rust-embed + ETag
 │   ├── core/
-│   │   ├── state.rs          # Shared state (Arc<RwLock>) untuk playlist, delta events & room PIN
-│   │   ├── db.rs             # Sled DB integration (custom_playlists, rooms, tracks)
-│   │   ├── sync.rs           # Multi-sample median NTP offset & Web Audio API scheduling
-│   │   ├── audio_engine.rs   # [DORMANT] Symphonia module (feature-gated)
-│   │   └── cache.rs          # LRU disk cache untuk thumbnail/artwork (Tier 3, configurable MB)
+│   │   ├── mod.rs            # Core exports
+│   │   ├── admin.rs          # Admin PIN SHA-256 salted, 5 security questions, rate limiter & seeding
+│   │   ├── state.rs          # AppState, RoomState, PlaylistDelta, Room CRUD & global track removal
+│   │   ├── db.rs             # Sled DB integration (rooms_v3, tracks_v3, custom_playlists_v3, admin_v3)
+│   │   ├── sync.rs           # Multi-sample median NTP offset & jitter scheduling
+│   │   ├── audio_engine.rs   # [DORMANT] Symphonia/CPAL module (feature-gated local-audio)
+│   │   └── cache.rs          # Non-blocking LRU disk cache untuk thumbnail/artwork
 │   ├── logging/
-│   │   └── mod.rs            # Tracing setup + rotation + journald fallback
+│   │   └── mod.rs            # Tracing setup + 2MB rotation + ENOSPC stderr fallback
 │   └── utils/
-│       └── system.rs         # Storage health checker, auto-migration, local HDD scanner
-├── web/                      # Frontend statis (Vanilla JS + CSS, NO framework)
-│   ├── index.html            # YouTube Music-like Dark Theme layout + Modals
-│   ├── app.js                # UI logic, Media Session API, Toast system, Solo <-> Room preservation
-│   ├── sw.js                 # Service Worker untuk PWA caching (Network-First)
-│   └── style.css             # Responsive styling, toast container, animations
+│       └── system.rs         # Hybrid Linux/XDG config, parser .env, CLI --check/--reset-admin, storage scanner
+├── tests/
+│   ├── streaming_test.rs     # Range 206/416 & zero-compression audio stream tests
+│   └── admin_and_api_test.rs # Admin PIN, recovery reset, Room/Track/Playlist CRUD & WS isolation tests
+├── web/                      # Frontend PWA (Vanilla HTML/CSS/JS, NO framework)
+│   ├── index.html            # Dark Theme UI + Admin/Room/NowPlaying/AddMusic Modals
+│   ├── app.js                # Audio engine, Solo/Room sync, Admin modal flow, Toast notifications
+│   ├── sw.js                 # Legacy Service Worker cleanup (unregister & purge cache on upgrade)
+│   └── style.css             # Responsive desktop/tablet/mobile styling & reduced-motion support
 ├── scripts/
-│   ├── install.sh            # Native installation script
-│   └── mastermind.sh         # Mastermind ecosystem integration
-├── Cargo.toml                # Rust dependencies
+│   ├── install.sh            # Native Linux installer (system systemd & --user non-root mode)
+│   └── uninstall.sh          # Native Linux uninstaller (--user & --purge)
+├── Cargo.toml                # Rust dependencies (v3.3.0)
 ├── PROJECT_MAP.md            # This file
 ├── RELEASE_NOTES.md          # Version release changelog
 └── README.md                 # Documentation
 ```
 
-## 🔑 File Kunci per Fitur
+## File Kunci per Fitur
 
-### Live Room Sync & Security
-- `src/server/ws.rs` — WebSocket handler (multi-sample median NTP filter, delta updates, room PIN validation)
-- `src/core/state.rs` — Room state management, PlaylistDelta, salted PIN hashing
-- `src/core/sync.rs` — Multi-sample median NTP offset calculation
-- `web/app.js` — Rapid ping NTP sync, Solo <-> Room state preservation via sessionStorage, Toast notifications
+### Native Linux Runtime & Konfigurasi
+- `src/utils/system.rs` - Parser `.env`, prioritas CLI > Env > `.env` > XDG/Linux defaults, `--check`, scanner lokal, migrasi metadata-safe
+- `scripts/install.sh` & `scripts/uninstall.sh` - Installer & uninstaller systemd system + `--user` mode (limit RAM aman untuk `yt-dlp`/`ffmpeg`)
 
-### YouTube Download & Concurrent Worker
-- `src/server/downloader.rs` — yt-dlp wrapper (Semaphore(2) concurrent pool, nice 19)
-- `src/server/api.rs` — Download, custom playlists, PIN management & 8KB chunk audio stream endpoints
-- `src/utils/system.rs` — Storage router + 5-minute periodic auto-migration back to HDD
+### Admin PIN, Pemulihan & Keamanan
+- `src/core/admin.rs` - Salted SHA-256, 5 pertanyaan keamanan, rate limiter 5x/60s, seeding `SENANDUNG_ADMIN_PIN`
+- `src/server/api.rs` - Endpoint `/api/v1/admin/*`, proteksi `X-Admin-Pin` pada Room create/delete, Track delete permanen, Playlist delete
 
-### Caching & PWA
-- `src/server/static_cache.rs` — Tier 1 (RAM via rust-embed)
-- `src/core/cache.rs` — Tier 3 (LRU disk, configurable via `SENANDUNG_THUMB_CACHE_MB`)
-- `web/sw.js` — Client-side PWA caching
-
-### Database
-- `src/core/db.rs` — Sled integration (`rooms_v3`, `tracks_v3`, `custom_playlists_v3`)
-- Location: `/var/lib/senandung/state.db` (auto-fallback to `/mnt/hdd1/senandung` or `/tmp`)
+### Live Room Sync & Streaming
+- `src/server/ws.rs` - Isolasi Solo vs Room (`join_room`/`leave_room`), `add_track`, `prev_track`, index shift fix
+- `src/server/mod.rs` & `src/server/api.rs` - `/api/v1/stream/:track_id` tanpa gzip/brotli, suffix range & `416 Range Not Satisfiable`

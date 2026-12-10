@@ -1,24 +1,22 @@
-# Release Notes — Senandung v3.2.2-beta.1 (Nightly Dev - Beta Candidate)
+# Release Notes - Senandung v3.3.0 (Native Linux Edition)
 
-**Tanggal Rilis:** 24 November 2026  
-**Status:** Nightly Dev — Beta Candidate (`v3.2.2-beta.1`)
+**Tanggal Rilis:** 10 Desember 2026
+**Status:** Native Linux Release (`v3.3.0`)
 
-## Ringkasan Perubahan (Changelog)
+## Ringkasan Perubahan (v3.3.0)
 
-### Perbaikan & Fitur Baru
-1. **Perbaikan Tampilan Mobile (`Semua Lagu` & `History`)**
-   - Memperbaiki layout baris lagu di mode mobile agar judul lagu dan nama artis tampil penuh dan tidak terpotong menjadi 1 huruf.
-   - Memperbaiki header `History` di mobile agar tombol *Bersihkan History* dan navigasi tidak bertumpuk.
-2. **Antrian Download di Tab Eksplorasi**
-   - Menambahkan tombol & panel **Antrian Unduhan STB** khusus di pojok kanan atas tab *Eksplorasi* untuk memantau lagu yang sedang diunduh dan antrian aktif secara real-time.
-3. **Sinkronisasi Room Mode Hingga Detik Berjalan Bersama**
-   - Menghapus batas maksimal 10 detik pada `lateSec` saat perangkat baru bergabung ke Room yang sedang memutar lagu.
-   - Menambahkan *continuous drift-correction* setiap 2 detik agar posisi detik pemutaran antar perangkat di Room tetap sinkron.
-4. **Ikon Baru: Flat Cloud + Play Button**
-   - Mengganti ikon aplikasi (favicon & header brand) menjadi ikon flat awan dengan tombol *Play* di tengahnya.
-5. **Now Playing Full Modal (Ketuk Bar Musik Bawah)**
-   - Mengetuk area lagu pada bar pemutar bawah kini membuka tampilan *Now Playing* penuh dengan kontrol lengkap (*Shuffle*, *Previous*, *Play/Pause*, *Next*, *Repeat*), progress bar interaktif, detail lagu, dan panel lirik.
-6. **Animasi Mikro Halus**
-   - Menambahkan transisi halus pada kartu media, tombol, dan animasi *sheet* pada modal *Now Playing* agar antarmuka terasa lebih hidup.
-7. **Kontrol Lock Screen & Notifikasi (iOS & Android)**
-   - Menonaktifkan handler `seekbackward` / `seekforward` (+/- 10 detik) pada MediaSession API sehingga sistem operasi menampilkan tombol **Previous** dan **Next** di lock screen & notifikasi, dilengkapi kontrol *Shuffle* dan *Repeat* di pemutar.
+### 1. Native Linux Mandiri (Tanpa Integrasi Mastermind)
+- Menghapus seluruh integrasi Mastermind (`scripts/mastermind.sh`, `senandung.batasan.toml`, path sandbox khusus, dan skrip/binary lama di `bin/`).
+- Mendukung penuh pemasangan dan eksekusi **hybrid native Linux**: sebagai systemd system service (`/etc/senandung/senandung.env` & `/var/lib/senandung`) maupun non-root `--user` service (`~/.config/senandung/config.env`, `~/.local/share/senandung`, `~/Music/senandung`).
+- Menambahkan parser file konfigurasi `.env` bawaan, flag `--host`, `--cache-dir`, `--env-file`, `--check` (cek dependensi `yt-dlp`, `ffmpeg`, `curl`, izin folder, dan port), `--reset-admin`, serta `--version` / `--help`.
+- Memperbarui `scripts/install.sh` (mendukung mode system & `--user`, deteksi rilis terbaru atau build lokal, dan menaikkan batas memori systemd dari `48M` menjadi `MemoryHigh=128M` / `MemoryMax=512M` agar `yt-dlp` dan `ffmpeg` tidak terkena OOM-kill) serta menambah `scripts/uninstall.sh`.
+
+### 2. Model Keamanan Admin PIN & Pemulihan (Lupa PIN)
+- Menghapus Room PIN dari penggunaan harian (memutar lagu, mencari/mengunduh dari YouTube, masuk Room, kontrol antrean, dan pindai folder berjalan bebas tanpa PIN).
+- Menambahkan **Admin PIN** (salted SHA-256 + rate-limiter) khusus untuk aksi administratif: membuat & menghapus Live Room, menghapus lagu secara permanen dari disk & database, menghapus playlist kustom, dan mengubah Admin PIN.
+- Menambahkan setup pertanyaan keamanan (5 pilihan pertanyaan) saat konfigurasi awal atau pasca-unlock, lengkap dengan alur **Lupa Admin PIN?** di antarmuka web dan `--reset-admin` di terminal Linux.
+
+### 3. Perbaikan Bug Backend & Frontend
+- **WebSocket & Sinkronisasi**: Mengisolasi penuh Mode Solo dari broadcast Room sebelum `join_room`, menambah aksi `add_track` & `prev_track`, memperbaiki pergeseran `current_track_index` saat hapus/reorder antrean Room, menghilangkan double-broadcast playlist, dan menghapus bias `+100ms` saat klien terlambat bergabung.
+- **Streaming & Performa**: Memisahkan endpoint `/api/v1/stream/:track_id` dari middleware kompresi gzip/brotli, mendukung suffix range dan respons `416 Range Not Satisfiable`, memindahkan pemindaian disk ke `spawn_blocking`, melepas lock `ThumbnailCache` saat `curl` berjalan, mencegah unduhan ganda paralel untuk `youtube_id` yang sama, dan menjaga metadata lagu saat auto-migrasi ke penyimpanan utama.
+- **Antarmuka PWA & Mobile**: Memperbaiki modal *Now Playing* (selector & kontrol transport), modal *Tambah Lagu ke Room*, selector CSS mobile untuk judul/aksi lagu, tombol Like/Unlike (Favorit), penghentian audio Room saat kembali ke Mode Solo, serta penyelarasan cache PWA ke `v3.3.0`.
