@@ -1974,6 +1974,21 @@ select:disabled {
     font-size: 14px;
   }
 
+  /* Prevent iOS Safari auto-zoom when focusing search/form inputs */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Anchor download queue dropdown to left edge on mobile so it stays inside viewport */
+  .ytm-dl-queue-panel {
+    left: 0;
+    right: auto;
+    width: min(360px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+  }
+
   .ytm-topbar {
     height: auto;
     min-height: var(--ytm-topbar-h);
