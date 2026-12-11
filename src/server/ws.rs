@@ -12,7 +12,8 @@ use tokio::sync::{broadcast, mpsc};
 use uuid::Uuid;
 
 use crate::core::state::{
-    AppState, DeviceInfo, PlaylistDelta, RoomBroadcastEvent, RoomHandle, DEFAULT_ROOM_ID,
+    AppState, DeviceInfo, PlaylistDelta, RepeatMode, RoomBroadcastEvent, RoomHandle,
+    DEFAULT_ROOM_ID,
 };
 use crate::core::sync::{
     calculate_ntp_offset, calculate_ntp_offset_median, current_epoch_ms,
@@ -55,6 +56,11 @@ pub enum ClientWsAction {
     #[serde(rename = "track_ended")]
     TrackEnded {
         finished_index: usize,
+    },
+    #[serde(rename = "set_playback_mode")]
+    SetPlaybackMode {
+        shuffle_enabled: Option<bool>,
+        repeat_mode: Option<RepeatMode>,
     },
     #[serde(rename = "select_track")]
     SelectTrack {
@@ -386,16 +392,22 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                             }
 
                             ClientWsAction::TrackEnded { finished_index } => {
-                                let Some((ref room_id, ref room_handle, _)) = joined_room else {
+                                let Some((ref room_id, _, _)) = joined_room else {
                                     continue;
                                 };
-                                let should_advance = {
-                                    let r_state = room_handle.state.read().await;
-                                    r_state.current_track_index == finished_index && !r_state.playlist.is_empty()
+                                let _ = state.handle_room_track_ended(room_id, finished_index).await;
+                            }
+
+                            ClientWsAction::SetPlaybackMode {
+                                shuffle_enabled,
+                                repeat_mode,
+                            } => {
+                                let Some((ref room_id, _, _)) = joined_room else {
+                                    continue;
                                 };
-                                if should_advance {
-                                    let _ = state.advance_to_next_track(room_id).await;
-                                }
+                                let _ = state
+                                    .set_room_playback_mode(room_id, shuffle_enabled, repeat_mode)
+                                    .await;
                             }
 
                             ClientWsAction::SelectTrack { track_index } => {
@@ -446,6 +458,8 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                         continue;
                                     };
                                     r_state.playlist.remove(pos);
+                                    r_state.play_history.clear();
+                                    r_state.played_in_shuffle.clear();
                                     if r_state.playlist.is_empty() {
                                         r_state.current_track_index = 0;
                                         r_state.is_playing = false;
@@ -477,6 +491,8 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                     }
                                     let item = r_state.playlist.remove(from_index);
                                     r_state.playlist.insert(to_index, item);
+                                    r_state.play_history.clear();
+                                    r_state.played_in_shuffle.clear();
 
                                     if r_state.current_track_index == from_index {
                                         r_state.current_track_index = to_index;

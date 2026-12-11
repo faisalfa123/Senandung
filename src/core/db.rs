@@ -5,7 +5,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::core::admin::AdminConfig;
-use crate::core::state::{RoomState, Track};
+use crate::core::state::{RepeatMode, RoomState, Track};
 
 const ROOMS_TREE: &str = "rooms_v3";
 const TRACKS_TREE: &str = "tracks_v3";
@@ -18,6 +18,10 @@ struct PersistedRoom {
     pub room_id: String,
     pub playlist: Vec<Track>,
     pub current_track_index: usize,
+    #[serde(default)]
+    pub shuffle_enabled: bool,
+    #[serde(default)]
+    pub repeat_mode: RepeatMode,
 }
 
 pub struct Database {
@@ -96,6 +100,8 @@ impl Database {
             room_id: room.room_id.clone(),
             playlist: room.playlist.clone(),
             current_track_index: room.current_track_index,
+            shuffle_enabled: room.shuffle_enabled,
+            repeat_mode: room.repeat_mode,
         };
         let bytes = serde_json::to_vec(&persisted)?;
         tree.insert(room.room_id.as_bytes(), bytes)?;
@@ -115,6 +121,8 @@ impl Database {
             if persisted.current_track_index < state.playlist.len() {
                 state.current_track_index = persisted.current_track_index;
             }
+            state.shuffle_enabled = persisted.shuffle_enabled;
+            state.repeat_mode = persisted.repeat_mode;
             return Ok(state);
         }
         Ok(RoomState::new(room_id))

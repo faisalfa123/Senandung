@@ -1,6 +1,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, Mutex, RwLock};
 
@@ -12,6 +14,34 @@ use crate::server::downloader::DownloadSender;
 use crate::utils::system::AppConfig;
 
 pub const DEFAULT_ROOM_ID: &str = "Lobby";
+
+static RNG_STATE: AtomicU64 = AtomicU64::new(0x9e37_79b9_7f4a_7c15);
+
+pub fn next_pseudo_random_usize(bound: usize) -> usize {
+    if bound <= 1 {
+        return 0;
+    }
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.subsec_nanos() as u64 ^ (d.as_secs() << 21))
+        .unwrap_or(0x517c_c1b7_2722_0a95);
+    let prev = RNG_STATE.fetch_add(0x9e37_79b9_7f4a_7c15, Ordering::Relaxed);
+    let mut x = prev ^ nanos ^ 0xbf58_476d_1ce4_e5b9;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    let out = x.wrapping_mul(0x2545_f491_4f6c_dd1d);
+    (out as usize) % bound
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum RepeatMode {
+    #[default]
+    Off,
+    All,
+    One,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Track {
@@ -44,6 +74,14 @@ pub struct RoomState {
     pub seek_position_sec: f64,
     pub ntp_offset_ms: i64,
     pub connected_users: Vec<DeviceInfo>,
+    #[serde(default)]
+    pub shuffle_enabled: bool,
+    #[serde(default)]
+    pub repeat_mode: RepeatMode,
+    #[serde(skip)]
+    pub play_history: Vec<usize>,
+    #[serde(skip)]
+    pub played_in_shuffle: HashSet<usize>,
 }
 
 impl RoomState {
@@ -57,6 +95,10 @@ impl RoomState {
             seek_position_sec: 0.0,
             ntp_offset_ms: 0,
             connected_users: Vec::new(),
+            shuffle_enabled: false,
+            repeat_mode: RepeatMode::Off,
+            play_history: Vec::new(),
+            played_in_shuffle: HashSet::new(),
         }
     }
 }
@@ -108,6 +150,12 @@ pub enum RoomBroadcastEvent {
         play_timestamp: u64,
         seek_position_sec: f64,
         server_now_ms: u64,
+    },
+    #[serde(rename = "playback_mode_updated")]
+    PlaybackModeUpdated {
+        room_id: String,
+        shuffle_enabled: bool,
+        repeat_mode: RepeatMode,
     },
     #[serde(rename = "users_updated")]
     UsersUpdated {
@@ -369,7 +417,69 @@ impl AppState {
         false
     }
 
-    pub async fn step_room_track(&self, room_id: &str, delta: isize) -> Option<usize> {
+    pub async fn set_room_playback_mode(
+        &self,
+        room_id: &str,
+        shuffle_enabled: Option<bool>,
+        repeat_mode: Option<RepeatMode>,
+    ) -> Option<(bool, RepeatMode)> {
+        let handle = self.get_room_if_exists(room_id).await?;
+        let (effective_shuffle, effective_repeat) = {
+            let mut state = handle.state.write().await;
+            if let Some(shuf) = shuffle_enabled {
+                if state.shuffle_enabled != shuf {
+                    state.shuffle_enabled = shuf;
+                    state.played_in_shuffle.clear();
+                    if shuf && !state.playlist.is_empty() {
+                        let idx = state.current_track_index;
+                        state.played_in_shuffle.insert(idx);
+                    }
+                }
+            }
+            if let Some(rep) = repeat_mode {
+                state.repeat_mode = rep;
+            }
+            let _ = self.db.save_room_state(&state);
+            (state.shuffle_enabled, state.repeat_mode)
+        };
+
+        let _ = handle.tx.send(RoomBroadcastEvent::PlaybackModeUpdated {
+            room_id: room_id.to_string(),
+            shuffle_enabled: effective_shuffle,
+            repeat_mode: effective_repeat,
+        });
+
+        Some((effective_shuffle, effective_repeat))
+    }
+
+    fn pick_next_shuffled_index(state: &mut RoomState) -> Option<usize> {
+        let len = state.playlist.len();
+        if len == 0 {
+            return None;
+        }
+        if len == 1 {
+            return Some(0);
+        }
+        let cur = state.current_track_index.min(len - 1);
+        state.played_in_shuffle.insert(cur);
+        let candidates: Vec<usize> = (0..len)
+            .filter(|i| !state.played_in_shuffle.contains(i))
+            .collect();
+        if candidates.is_empty() {
+            state.played_in_shuffle.clear();
+            state.played_in_shuffle.insert(cur);
+            let fresh: Vec<usize> = (0..len).filter(|&i| i != cur).collect();
+            let chosen = fresh[next_pseudo_random_usize(fresh.len())];
+            state.played_in_shuffle.insert(chosen);
+            Some(chosen)
+        } else {
+            let chosen = candidates[next_pseudo_random_usize(candidates.len())];
+            state.played_in_shuffle.insert(chosen);
+            Some(chosen)
+        }
+    }
+
+    pub async fn advance_to_next_track(&self, room_id: &str) -> Option<usize> {
         let handle = self.get_room_if_exists(room_id).await?;
         let event = {
             let mut state = handle.state.write().await;
@@ -378,8 +488,20 @@ impl AppState {
                 state.current_track_index = 0;
                 return None;
             }
-            let len = state.playlist.len() as isize;
-            let next_idx = ((state.current_track_index as isize + delta).rem_euclid(len)) as usize;
+            let len = state.playlist.len();
+            let prev_idx = state.current_track_index.min(len - 1);
+            let next_idx = if state.shuffle_enabled && len > 1 {
+                Self::pick_next_shuffled_index(&mut state).unwrap_or(0)
+            } else {
+                (prev_idx + 1) % len
+            };
+            if len > 1 {
+                state.play_history.push(prev_idx);
+                if state.play_history.len() > 50 {
+                    let excess = state.play_history.len() - 50;
+                    state.play_history.drain(0..excess);
+                }
+            }
             state.current_track_index = next_idx;
             state.seek_position_sec = 0.0;
             state.is_playing = true;
@@ -407,12 +529,168 @@ impl AppState {
         next_idx
     }
 
-    pub async fn advance_to_next_track(&self, room_id: &str) -> Option<usize> {
-        self.step_room_track(room_id, 1).await
+    pub async fn handle_room_track_ended(
+        &self,
+        room_id: &str,
+        finished_index: usize,
+    ) -> Option<usize> {
+        let handle = self.get_room_if_exists(room_id).await?;
+        let event = {
+            let mut state = handle.state.write().await;
+            if state.playlist.is_empty() || state.current_track_index != finished_index {
+                return None;
+            }
+            let len = state.playlist.len();
+            let cur = state.current_track_index.min(len - 1);
+
+            if state.repeat_mode == RepeatMode::One {
+                state.current_track_index = cur;
+                state.seek_position_sec = 0.0;
+                state.is_playing = true;
+                state.play_timestamp = target_server_play_timestamp();
+            } else if state.shuffle_enabled {
+                state.played_in_shuffle.insert(cur);
+                let remaining: Vec<usize> = (0..len)
+                    .filter(|i| !state.played_in_shuffle.contains(i))
+                    .collect();
+
+                if remaining.is_empty() {
+                    state.played_in_shuffle.clear();
+                    if state.repeat_mode == RepeatMode::Off {
+                        state.seek_position_sec = 0.0;
+                        state.is_playing = false;
+                        state.play_timestamp = current_epoch_ms();
+                    } else {
+                        if len > 1 {
+                            state.play_history.push(cur);
+                            if state.play_history.len() > 50 {
+                                let excess = state.play_history.len() - 50;
+                                state.play_history.drain(0..excess);
+                            }
+                            state.played_in_shuffle.insert(cur);
+                            let fresh: Vec<usize> = (0..len).filter(|&i| i != cur).collect();
+                            let chosen = fresh[next_pseudo_random_usize(fresh.len())];
+                            state.played_in_shuffle.insert(chosen);
+                            state.current_track_index = chosen;
+                        } else {
+                            state.current_track_index = 0;
+                        }
+                        state.seek_position_sec = 0.0;
+                        state.is_playing = true;
+                        state.play_timestamp = target_server_play_timestamp();
+                    }
+                } else {
+                    let chosen = remaining[next_pseudo_random_usize(remaining.len())];
+                    state.played_in_shuffle.insert(chosen);
+                    state.play_history.push(cur);
+                    if state.play_history.len() > 50 {
+                        let excess = state.play_history.len() - 50;
+                        state.play_history.drain(0..excess);
+                    }
+                    state.current_track_index = chosen;
+                    state.seek_position_sec = 0.0;
+                    state.is_playing = true;
+                    state.play_timestamp = target_server_play_timestamp();
+                }
+            } else if cur + 1 < len {
+                state.play_history.push(cur);
+                if state.play_history.len() > 50 {
+                    let excess = state.play_history.len() - 50;
+                    state.play_history.drain(0..excess);
+                }
+                state.current_track_index = cur + 1;
+                state.seek_position_sec = 0.0;
+                state.is_playing = true;
+                state.play_timestamp = target_server_play_timestamp();
+            } else if state.repeat_mode == RepeatMode::All {
+                if len > 1 {
+                    state.play_history.push(cur);
+                    if state.play_history.len() > 50 {
+                        let excess = state.play_history.len() - 50;
+                        state.play_history.drain(0..excess);
+                    }
+                }
+                state.current_track_index = 0;
+                state.seek_position_sec = 0.0;
+                state.is_playing = true;
+                state.play_timestamp = target_server_play_timestamp();
+            } else {
+                state.seek_position_sec = 0.0;
+                state.is_playing = false;
+                state.play_timestamp = current_epoch_ms();
+            }
+
+            let _ = self.db.save_room_state(&state);
+            RoomBroadcastEvent::PlaybackSync {
+                room_id: state.room_id.clone(),
+                current_track_index: state.current_track_index,
+                is_playing: state.is_playing,
+                play_timestamp: state.play_timestamp,
+                seek_position_sec: state.seek_position_sec,
+                server_now_ms: current_epoch_ms(),
+            }
+        };
+
+        let next_idx = match &event {
+            RoomBroadcastEvent::PlaybackSync {
+                current_track_index,
+                ..
+            } => Some(*current_track_index),
+            _ => None,
+        };
+        let _ = handle.tx.send(event);
+        next_idx
     }
 
     pub async fn go_to_prev_track(&self, room_id: &str) -> Option<usize> {
-        self.step_room_track(room_id, -1).await
+        let handle = self.get_room_if_exists(room_id).await?;
+        let event = {
+            let mut state = handle.state.write().await;
+            if state.playlist.is_empty() {
+                state.is_playing = false;
+                state.current_track_index = 0;
+                return None;
+            }
+            let len = state.playlist.len();
+            let cur = state.current_track_index.min(len - 1);
+            let prev_idx = if state.shuffle_enabled && len > 1 {
+                let mut found = None;
+                while let Some(hist) = state.play_history.pop() {
+                    if hist < len && hist != cur {
+                        found = Some(hist);
+                        break;
+                    }
+                }
+                found.unwrap_or_else(|| (cur + len - 1) % len)
+            } else {
+                (cur + len - 1) % len
+            };
+
+            state.current_track_index = prev_idx;
+            state.seek_position_sec = 0.0;
+            state.is_playing = true;
+            state.play_timestamp = target_server_play_timestamp();
+            let _ = self.db.save_room_state(&state);
+
+            RoomBroadcastEvent::PlaybackSync {
+                room_id: state.room_id.clone(),
+                current_track_index: state.current_track_index,
+                is_playing: state.is_playing,
+                play_timestamp: state.play_timestamp,
+                seek_position_sec: state.seek_position_sec,
+                server_now_ms: current_epoch_ms(),
+            }
+        };
+
+        let prev_idx = match &event {
+            RoomBroadcastEvent::PlaybackSync {
+                current_track_index,
+                ..
+            } => Some(*current_track_index),
+            _ => None,
+        };
+        let _ = handle.tx.send(event);
+        prev_idx
     }
 
     pub async fn remove_track_globally(&self, track_id: &str) {
@@ -452,6 +730,8 @@ impl AppState {
                         .retain(|t| t.id != track_id && t.youtube_id != track_id);
 
                     if state.playlist.len() != old_len {
+                        state.play_history.clear();
+                        state.played_in_shuffle.clear();
                         if state.playlist.is_empty() {
                             state.current_track_index = 0;
                             state.is_playing = false;

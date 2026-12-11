@@ -513,7 +513,7 @@
   </div>
 
   <!-- Persistent Bottom Player Bar -->
-  <footer class="ytm-player-bar" role="contentinfo" aria-label="Kontrol Pemutar Musik">
+  <footer class="ytm-player-bar" id="player-bar" role="contentinfo" aria-label="Kontrol Pemutar Musik">
     <div
       class="ytm-progress-line"
       id="progress-rail"
@@ -529,7 +529,62 @@
     </div>
 
     <div class="ytm-player-inner">
-      <div class="ytm-player-left">
+      <!-- Zone 1: Now Playing Info (Clickable to open Focus Stage) + Like -->
+      <div class="ytm-player-info-zone">
+        <div
+          class="ytm-player-center"
+          id="player-now-trigger"
+          role="button"
+          tabindex="0"
+          aria-label="Buka tampilan fokus Sedang Diputar"
+          title="Klik untuk tampilan fokus"
+        >
+          <img
+            id="now-playing-artwork"
+            class="ytm-player-thumb"
+            src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' fill='%2318181b'/%3E%3Ccircle cx='40' cy='40' r='18' stroke='%23ff0033' stroke-width='3' fill='none'/%3E%3Ccircle cx='40' cy='40' r='5' fill='%23ffffff'/%3E%3C/svg%3E"
+            alt="Sampul lagu aktif"
+            width="48"
+            height="48"
+            fetchpriority="high"
+          >
+          <div class="ytm-player-meta">
+            <div class="ytm-player-title" id="now-playing-title">Pilih lagu di Beranda untuk memutar</div>
+            <div class="ytm-player-artist">
+              <span id="now-playing-artist">Mode Solo Aktif</span>
+              <span class="ytm-meta-sep">•</span>
+              <span id="buffer-percent-label">Buffer 0%</span>
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          id="btn-like-current"
+          class="ytm-transport-btn ytm-like-btn"
+          aria-label="Simpan ke Playlist Favorit"
+          title="Suka / Simpan ke Playlist Favorit"
+        >
+          ♡
+        </button>
+      </div>
+
+      <!-- Zone 2: Primary Transport & Modes -->
+      <div class="ytm-player-controls-zone">
+        <button
+          type="button"
+          id="btn-shuffle-toggle"
+          class="ytm-transport-btn ytm-sub-transport"
+          aria-label="Acak Lagu (Shuffle)"
+          aria-pressed="false"
+          title="Acak: Mati"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/>
+          </svg>
+          <span class="ytm-mode-dot" aria-hidden="true"></span>
+        </button>
+
         <button
           type="button"
           id="btn-prev-track"
@@ -548,10 +603,10 @@
           class="ytm-transport-btn ytm-play-btn"
           aria-label="Putar atau Jeda"
         >
-          <svg id="icon-play" width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <svg id="icon-play" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M8 5v14l11-7L8 5Z"/>
           </svg>
-          <svg id="icon-pause" class="hidden" width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <svg id="icon-pause" class="hidden" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M6 5h4v14H6V5Zm8 0h4v14h-4V5Z"/>
           </svg>
           <span class="visually-hidden" id="btn-play-label">Putar</span>
@@ -571,26 +626,17 @@
 
         <button
           type="button"
-          id="btn-shuffle-toggle"
-          class="ytm-transport-btn ytm-sub-transport"
-          aria-label="Acak Lagu (Shuffle)"
-          title="Shuffle: Mati"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/>
-          </svg>
-        </button>
-
-        <button
-          type="button"
           id="btn-repeat-toggle"
           class="ytm-transport-btn ytm-sub-transport"
-          aria-label="Ulangi Lagu (Repeat)"
-          title="Repeat: Semua"
+          aria-label="Mode Ulangi (Repeat)"
+          aria-pressed="false"
+          title="Ulang: Mati"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/>
           </svg>
+          <span class="ytm-repeat-one-badge" aria-hidden="true">1</span>
+          <span class="ytm-mode-dot" aria-hidden="true"></span>
         </button>
 
         <span class="ytm-time-text">
@@ -598,37 +644,8 @@
         </span>
       </div>
 
-      <!-- Center Now Playing Info (Clickable to open Now Playing Full Modal) -->
-      <div class="ytm-player-center" id="player-now-trigger" role="button" tabindex="0" aria-label="Buka layar penuh Sedang Diputar">
-        <img
-          id="now-playing-artwork"
-          class="ytm-player-thumb"
-          src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' fill='%23181818'/%3E%3Ccircle cx='40' cy='40' r='18' stroke='%23ff0033' stroke-width='3' fill='none'/%3E%3Ccircle cx='40' cy='40' r='5' fill='%23ffffff'/%3E%3C/svg%3E"
-          alt="Sampul lagu aktif"
-          width="44"
-          height="44"
-          fetchpriority="high"
-        >
-        <div class="ytm-player-meta">
-          <div class="ytm-player-title" id="now-playing-title">Pilih lagu di Beranda untuk memutar</div>
-          <div class="ytm-player-artist">
-            <span id="now-playing-artist">Mode Solo Aktif</span>
-            <span class="ytm-meta-sep">•</span>
-            <span id="buffer-percent-label">Buffer 0%</span>
-          </div>
-        </div>
-        <button
-          type="button"
-          id="btn-like-current"
-          class="ytm-transport-btn"
-          aria-label="Simpan ke Playlist Favorit"
-          title="Suka / Simpan ke Playlist Favorit"
-        >
-          ♡
-        </button>
-      </div>
-
-      <div class="ytm-player-right">
+      <!-- Zone 3: Volume & Explicit Focus View Expand Button -->
+      <div class="ytm-player-util-zone">
         <div class="ytm-volume-box">
           <button
             type="button"
@@ -653,6 +670,19 @@
             aria-label="Volume Audio"
           >
         </div>
+
+        <button
+          type="button"
+          id="btn-open-focus-view"
+          class="ytm-focus-expand-btn"
+          aria-label="Buka Tampilan Fokus Sedang Diputar"
+          title="Tampilan Fokus"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z"/>
+          </svg>
+          <span class="ytm-focus-btn-label">Fokus</span>
+        </button>
       </div>
     </div>
   </footer>
@@ -733,80 +763,133 @@
     </div>
   </div>
 
-  <!-- Modal 3: Now Playing Full Modal -->
+  <!-- Modal 3: Full-Screen Cinematic Now Playing Focus Stage -->
   <div id="now-playing-modal" class="ytm-modal-backdrop ytm-np-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="np-modal-title">
-    <div class="ytm-np-sheet">
+    <div class="ytm-np-stage">
       <div class="ytm-np-topbar">
-        <button type="button" id="btn-close-np-modal" class="ytm-icon-btn" aria-label="Tutup Pemutar">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <button type="button" id="btn-close-np-modal" class="ytm-np-close-btn" aria-label="Tutup Tampilan Fokus">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/>
           </svg>
+          <span>Tutup</span>
         </button>
+
         <span class="ytm-np-mode-pill" id="np-modal-mode">Mode Solo</span>
-        <button type="button" id="btn-np-lyrics-toggle" class="ytm-chip" aria-pressed="false">Lirik &amp; Detail</button>
-      </div>
 
-      <div class="ytm-np-body">
-        <div class="ytm-np-art-wrap">
-          <img
-            id="np-modal-art"
-            class="ytm-np-art"
-            width="260"
-            height="260"
-            src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260' viewBox='0 0 260 260'%3E%3Crect width='260' height='260' fill='%2318181b'/%3E%3Ccircle cx='130' cy='130' r='58' stroke='%23ff0033' stroke-width='5' fill='none'/%3E%3Ccircle cx='130' cy='130' r='16' fill='%23ffffff'/%3E%3C/svg%3E"
-            alt="Artwork Lagu"
-          >
-        </div>
-
-        <div class="ytm-np-info">
-          <h2 id="np-modal-title" class="ytm-np-title">Pilih lagu di Beranda</h2>
-          <p id="np-modal-artist" class="ytm-np-artist">Mode Solo Aktif</p>
-        </div>
-
-        <div class="ytm-np-progress-wrap">
-          <label for="np-modal-seek" class="visually-hidden">Posisi lagu</label>
-          <input type="range" id="np-modal-seek" class="ytm-np-seek" min="0" max="100" value="0" aria-label="Posisi Lagu">
-          <div class="ytm-np-times">
-            <span id="np-modal-time-cur">0:00</span>
-            <span id="np-modal-time-dur">0:00</span>
+        <div class="ytm-np-top-actions">
+          <button type="button" id="btn-np-like" class="ytm-icon-btn ytm-like-btn" aria-label="Simpan ke Playlist Favorit" title="Simpan ke Favorit">
+            ♡
+          </button>
+          <div class="ytm-np-vol-wrap">
+            <button type="button" id="btn-np-mute" class="ytm-icon-btn" aria-label="Bisukan atau Nyalakan Suara" title="Suara Aktif">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/>
+              </svg>
+            </button>
+            <label for="np-volume-slider" class="visually-hidden">Volume pemutar fokus</label>
+            <input type="range" id="np-volume-slider" class="ytm-volume-slider" min="0" max="1" step="0.05" value="0.95" aria-label="Volume Audio Fokus">
           </div>
         </div>
+      </div>
 
-        <div class="ytm-np-controls">
-          <button type="button" id="btn-np-shuffle" class="ytm-icon-btn" aria-label="Acak (Random)" title="Acak">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/>
-            </svg>
-          </button>
-          <button type="button" id="btn-np-prev" class="ytm-icon-btn" aria-label="Sebelumnya" title="Sebelumnya">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
-            </svg>
-          </button>
-          <button type="button" id="btn-np-play" class="ytm-np-play-btn" aria-label="Putar atau Jeda">
-            <svg id="np-icon-play" width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M8 5v14l11-7z"/>
-            </svg>
-            <svg id="np-icon-pause" class="hidden" width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
-            </svg>
-          </button>
-          <button type="button" id="btn-np-next" class="ytm-icon-btn" aria-label="Berikutnya" title="Berikutnya">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
-            </svg>
-          </button>
-          <button type="button" id="btn-np-repeat" class="ytm-icon-btn" aria-label="Ulangi (Repeat)" title="Ulangi">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/>
-            </svg>
-          </button>
-        </div>
+      <div class="ytm-np-stage-grid">
+        <!-- Left Stage: Cover Artwork, Track Info, Seek & Transport -->
+        <section class="ytm-np-main-col" aria-label="Layar Fokus Musik">
+          <div class="ytm-np-art-frame">
+            <img
+              id="np-modal-art"
+              class="ytm-np-art"
+              width="380"
+              height="380"
+              src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='380' height='380' viewBox='0 0 380 380'%3E%3Crect width='380' height='380' fill='%2318181b'/%3E%3Ccircle cx='190' cy='190' r='82' stroke='%23ff0033' stroke-width='6' fill='none'/%3E%3Ccircle cx='190' cy='190' r='22' fill='%23ffffff'/%3E%3C/svg%3E"
+              alt="Sampul lagu sedang diputar"
+            >
+          </div>
 
-        <div id="np-modal-details-panel" class="ytm-np-details hidden">
-          <div class="ytm-np-detail-grid" id="np-modal-meta"></div>
-          <div class="ytm-np-lyrics-box" id="np-modal-lyrics">Memuat informasi lagu...</div>
-        </div>
+          <div class="ytm-np-info">
+            <h2 id="np-modal-title" class="ytm-np-title">Pilih lagu di Beranda</h2>
+            <p id="np-modal-artist" class="ytm-np-artist">Mode Solo Aktif</p>
+            <div id="np-mode-status-text" class="ytm-np-mode-status">Pemutaran Berurutan</div>
+          </div>
+
+          <div class="ytm-np-progress-wrap">
+            <label for="np-modal-seek" class="visually-hidden">Posisi lagu</label>
+            <input type="range" id="np-modal-seek" class="ytm-np-seek" min="0" max="100" value="0" aria-label="Posisi Lagu">
+            <div class="ytm-np-times">
+              <span id="np-modal-time-cur">0:00</span>
+              <span id="np-modal-time-dur">0:00</span>
+            </div>
+          </div>
+
+          <div class="ytm-np-controls">
+            <button type="button" id="btn-np-shuffle" class="ytm-icon-btn ytm-np-mode-btn" aria-label="Acak Lagu (Shuffle)" aria-pressed="false" title="Acak: Mati">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/>
+              </svg>
+              <span class="ytm-mode-dot" aria-hidden="true"></span>
+            </button>
+            <button type="button" id="btn-np-prev" class="ytm-icon-btn" aria-label="Sebelumnya" title="Sebelumnya">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
+              </svg>
+            </button>
+            <button type="button" id="btn-np-play" class="ytm-np-play-btn" aria-label="Putar atau Jeda">
+              <svg id="np-icon-play" width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5v14l11-7z"/>
+              </svg>
+              <svg id="np-icon-pause" class="hidden" width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+              </svg>
+            </button>
+            <button type="button" id="btn-np-next" class="ytm-icon-btn" aria-label="Berikutnya" title="Berikutnya">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
+              </svg>
+            </button>
+            <button type="button" id="btn-np-repeat" class="ytm-icon-btn ytm-np-mode-btn" aria-label="Mode Ulangi (Repeat)" aria-pressed="false" title="Ulang: Mati">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/>
+              </svg>
+              <span class="ytm-repeat-one-badge" aria-hidden="true">1</span>
+              <span class="ytm-mode-dot" aria-hidden="true"></span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Right Companion Panel: Active Queue & Info/Lyrics Tabs -->
+        <aside class="ytm-np-side-col" aria-label="Antrean dan Info Lagu">
+          <div class="ytm-np-panel-tabs" role="tablist">
+            <button
+              type="button"
+              id="btn-np-tab-queue"
+              class="ytm-np-tab-btn active"
+              role="tab"
+              aria-selected="true"
+              aria-controls="np-panel-queue"
+            >
+              Antrean <span id="np-queue-count" class="ytm-np-tab-count">0</span>
+            </button>
+            <button
+              type="button"
+              id="btn-np-lyrics-toggle"
+              class="ytm-np-tab-btn"
+              role="tab"
+              aria-selected="false"
+              aria-controls="np-modal-details-panel"
+            >
+              Info &amp; Lirik
+            </button>
+          </div>
+
+          <div id="np-panel-queue" class="ytm-np-panel" role="tabpanel" aria-labelledby="btn-np-tab-queue">
+            <div id="np-queue-list" class="ytm-np-queue-list"></div>
+          </div>
+
+          <div id="np-modal-details-panel" class="ytm-np-panel ytm-np-details hidden" role="tabpanel" aria-labelledby="btn-np-lyrics-toggle">
+            <div class="ytm-np-detail-grid" id="np-modal-meta"></div>
+            <div class="ytm-np-lyrics-box" id="np-modal-lyrics">Pilih lagu untuk melihat detail dan lirik.</div>
+          </div>
+        </aside>
       </div>
     </div>
   </div>

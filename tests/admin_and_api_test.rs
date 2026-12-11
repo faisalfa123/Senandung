@@ -633,3 +633,169 @@ async fn test_real_tcp_http_rest_and_stream_no_403() {
     );
 }
 
+#[tokio::test]
+async fn test_room_shuffle_and_repeat_modes_ws() {
+    let tmp = tempdir().unwrap();
+    let (state, music_dir) = make_test_state(&tmp);
+    state.ensure_default_lobby().await;
+
+    for i in 1..=3 {
+        let path = music_dir.join(format!("m{}.mp3", i));
+        fs::write(&path, vec![0u8; 1024]).unwrap();
+        let t = Track {
+            id: format!("m{}", i),
+            youtube_id: format!("m{}", i),
+            title: format!("Track {}", i),
+            artist: "Artis".to_string(),
+            duration_sec: 90,
+            thumbnail_url: "".to_string(),
+            file_path: path,
+            added_by: "test".to_string(),
+            added_at_ms: i as u64,
+        };
+        state.add_track_to_room("Lobby", t).await;
+    }
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = build_router(state.clone());
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+
+    let mut ws1 = connect_ws(addr).await;
+    ws_send_text(
+        &mut ws1,
+        &json!({ "action": "join_room", "room_id": "Lobby", "device_name": "Dev1" }).to_string(),
+    )
+    .await;
+    let snap = ws_read_text(&mut ws1).await.unwrap();
+    assert_eq!(snap["event"], "room_state_snapshot");
+    assert_eq!(snap["data"]["shuffle_enabled"], false);
+    assert_eq!(snap["data"]["repeat_mode"], "off");
+    let _users = ws_read_text(&mut ws1).await.unwrap();
+
+    // 1. Set shuffle=true, repeat_mode="one" -> broadcasts playback_mode_updated and persists in DB
+    ws_send_text(
+        &mut ws1,
+        &json!({ "action": "set_playback_mode", "shuffle_enabled": true, "repeat_mode": "one" })
+            .to_string(),
+    )
+    .await;
+    let mode_ev = ws_read_text(&mut ws1).await.unwrap();
+    assert_eq!(mode_ev["event"], "playback_mode_updated");
+    assert_eq!(mode_ev["data"]["shuffle_enabled"], true);
+    assert_eq!(mode_ev["data"]["repeat_mode"], "one");
+
+    // Verify new joiner snapshot receives persisted modes
+    let mut ws2 = connect_ws(addr).await;
+    ws_send_text(
+        &mut ws2,
+        &json!({ "action": "join_room", "room_id": "Lobby", "device_name": "Dev2" }).to_string(),
+    )
+    .await;
+    let snap2 = ws_read_text(&mut ws2).await.unwrap();
+    assert_eq!(snap2["event"], "room_state_snapshot");
+    assert_eq!(snap2["data"]["shuffle_enabled"], true);
+    assert_eq!(snap2["data"]["repeat_mode"], "one");
+    let _ = ws_read_text(&mut ws2).await;
+    let _ = ws_read_text(&mut ws1).await;
+
+    // 2. TrackEnded under repeat="one" must replay current track index 1
+    ws_send_text(
+        &mut ws1,
+        &json!({ "action": "select_track", "track_index": 1 }).to_string(),
+    )
+    .await;
+    let _ = ws_read_text(&mut ws1).await.unwrap();
+    let _ = ws_read_text(&mut ws2).await.unwrap();
+
+    ws_send_text(
+        &mut ws1,
+        &json!({ "action": "track_ended", "finished_index": 1 }).to_string(),
+    )
+    .await;
+    let repeat_one_ev = ws_read_text(&mut ws1).await.unwrap();
+    assert_eq!(repeat_one_ev["event"], "playback_sync");
+    assert_eq!(repeat_one_ev["data"]["current_track_index"], 1);
+    assert_eq!(repeat_one_ev["data"]["is_playing"], true);
+    let _ = ws_read_text(&mut ws2).await.unwrap();
+
+    // 3. Repeat="all", shuffle=false -> TrackEnded at last index (2) wraps to 0
+    ws_send_text(
+        &mut ws1,
+        &json!({ "action": "set_playback_mode", "shuffle_enabled": false, "repeat_mode": "all" })
+            .to_string(),
+    )
+    .await;
+    let _ = ws_read_text(&mut ws1).await.unwrap();
+    let _ = ws_read_text(&mut ws2).await.unwrap();
+
+    ws_send_text(
+        &mut ws1,
+        &json!({ "action": "select_track", "track_index": 2 }).to_string(),
+    )
+    .await;
+    let _ = ws_read_text(&mut ws1).await.unwrap();
+    let _ = ws_read_text(&mut ws2).await.unwrap();
+
+    ws_send_text(
+        &mut ws1,
+        &json!({ "action": "track_ended", "finished_index": 2 }).to_string(),
+    )
+    .await;
+    let wrap_ev = ws_read_text(&mut ws1).await.unwrap();
+    assert_eq!(wrap_ev["data"]["current_track_index"], 0);
+    assert_eq!(wrap_ev["data"]["is_playing"], true);
+    let _ = ws_read_text(&mut ws2).await.unwrap();
+
+    // 4. Repeat="off", shuffle=false -> TrackEnded at last index (2) stops playback (is_playing=false)
+    ws_send_text(
+        &mut ws1,
+        &json!({ "action": "set_playback_mode", "shuffle_enabled": false, "repeat_mode": "off" })
+            .to_string(),
+    )
+    .await;
+    let _ = ws_read_text(&mut ws1).await.unwrap();
+    let _ = ws_read_text(&mut ws2).await.unwrap();
+
+    ws_send_text(
+        &mut ws1,
+        &json!({ "action": "select_track", "track_index": 2 }).to_string(),
+    )
+    .await;
+    let _ = ws_read_text(&mut ws1).await.unwrap();
+    let _ = ws_read_text(&mut ws2).await.unwrap();
+
+    ws_send_text(
+        &mut ws1,
+        &json!({ "action": "track_ended", "finished_index": 2 }).to_string(),
+    )
+    .await;
+    let stop_ev = ws_read_text(&mut ws1).await.unwrap();
+    assert_eq!(stop_ev["data"]["current_track_index"], 2);
+    assert_eq!(stop_ev["data"]["is_playing"], false);
+    let _ = ws_read_text(&mut ws2).await.unwrap();
+
+    // 5. Shuffle=true -> NextTrack chooses different index and PrevTrack pops back to original index (2)
+    ws_send_text(
+        &mut ws1,
+        &json!({ "action": "set_playback_mode", "shuffle_enabled": true, "repeat_mode": "all" })
+            .to_string(),
+    )
+    .await;
+    let _ = ws_read_text(&mut ws1).await.unwrap();
+    let _ = ws_read_text(&mut ws2).await.unwrap();
+
+    ws_send_text(&mut ws1, &json!({ "action": "next_track" }).to_string()).await;
+    let shuf_next_ev = ws_read_text(&mut ws1).await.unwrap();
+    let next_idx = shuf_next_ev["data"]["current_track_index"].as_u64().unwrap();
+    assert_ne!(next_idx, 2, "Shuffle next must avoid immediate repeat");
+    let _ = ws_read_text(&mut ws2).await.unwrap();
+
+    ws_send_text(&mut ws1, &json!({ "action": "prev_track" }).to_string()).await;
+    let shuf_prev_ev = ws_read_text(&mut ws1).await.unwrap();
+    assert_eq!(shuf_prev_ev["data"]["current_track_index"], 2);
+}
+
+

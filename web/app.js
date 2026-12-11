@@ -12,6 +12,7 @@
   const STORAGE_KEY_CUSTOM_PL = 'senandung_custom_playlists_v3';
   const STORAGE_KEY_SOLO_STATE = 'senandung_solo_state_v3';
   const SESSION_KEY_ADMIN_PIN = 'senandung_admin_pin_session';
+  const STORAGE_KEY_PLAYBACK_MODES = 'senandung_playback_modes_v3';
 
   const DEFAULT_ARTWORK_SVG =
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='180' viewBox='0 0 320 180'%3E%3Crect width='320' height='180' fill='%23161616'/%3E%3Ccircle cx='160' cy='90' r='44' stroke='%23ff0033' stroke-width='5' fill='none'/%3E%3Ccircle cx='160' cy='90' r='14' fill='%23ffffff'/%3E%3C/svg%3E";
@@ -110,8 +111,14 @@
     currentTrack: null,
     isPlaying: false,
     loadedTrackId: null,
+    soloShuffleEnabled: false,
+    soloRepeatMode: 'off', // 'off' | 'all' | 'one'
+    soloPlayHistory: [],
+    soloPlayedIndices: new Set(),
+    roomShuffleEnabled: false,
+    roomRepeatMode: 'off', // 'off' | 'all' | 'one'
     shuffleEnabled: false,
-    repeatMode: 'all', // 'all' | 'one'
+    repeatMode: 'off', // 'off' | 'all' | 'one'
     sleepTimerMinutes: 0,
     sleepTimerHandle: null,
 
@@ -257,6 +264,7 @@
     playlistEmptyState: document.getElementById('playlist-empty-state'),
     roomPlaylistList: document.getElementById('room-playlist-list'),
 
+    playerBar: document.getElementById('player-bar'),
     progressRail: document.getElementById('progress-rail'),
     progressBufferedBar: document.getElementById('progress-buffered-bar'),
     progressPlayedBar: document.getElementById('progress-played-bar'),
@@ -278,6 +286,10 @@
     btnRepeatToggle: document.getElementById('btn-repeat-toggle'),
     btnMuteToggle: document.getElementById('btn-mute-toggle'),
     volumeSlider: document.getElementById('volume-slider'),
+    btnOpenFocusView: document.getElementById('btn-open-focus-view'),
+    btnNpLike: document.getElementById('btn-np-like'),
+    btnNpMute: document.getElementById('btn-np-mute'),
+    npVolumeSlider: document.getElementById('np-volume-slider'),
 
     deviceModalBackdrop: document.getElementById('device-modal-backdrop'),
     btnCloseModal: document.getElementById('btn-close-modal'),
@@ -781,6 +793,229 @@
     renderListInto(dom.roomModalList, true);
   }
 
+  function syncActiveRoomSummaryInList(forcedPlaying) {
+    if (!state.inRoom || !state.roomId || !Array.isArray(state.roomsList)) return;
+    const entry = state.roomsList.find((r) => r.room_id === state.roomId);
+    if (!entry) return;
+    entry.listener_count = Math.max(1, state.roomConnectedUsers ? state.roomConnectedUsers.length : 1);
+    entry.track_count = state.roomPlaylist ? state.roomPlaylist.length : 0;
+    if (typeof forcedPlaying === 'boolean') {
+      entry.is_playing = forcedPlaying;
+    }
+    const activeTrack = state.roomPlaylist && state.roomPlaylist[state.roomTrackIndex];
+    entry.current_track_title = activeTrack ? activeTrack.title : null;
+    renderRoomsUI();
+  }
+
+  function loadSoloPlaybackModes() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_PLAYBACK_MODES);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        state.soloShuffleEnabled = Boolean(parsed.shuffleEnabled);
+        if (parsed.repeatMode === 'off' || parsed.repeatMode === 'all' || parsed.repeatMode === 'one') {
+          state.soloRepeatMode = parsed.repeatMode;
+        }
+      }
+    } catch (_) {}
+    syncEffectivePlaybackModes();
+  }
+
+  function saveSoloPlaybackModes() {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY_PLAYBACK_MODES,
+        JSON.stringify({
+          shuffleEnabled: state.soloShuffleEnabled,
+          repeatMode: state.soloRepeatMode
+        })
+      );
+    } catch (_) {}
+  }
+
+  function getPlaybackModeLabel() {
+    const shuf = state.shuffleEnabled;
+    const rep = state.repeatMode;
+    const repText =
+      rep === 'one' ? 'Ulang 1 Lagu' : rep === 'all' ? 'Ulang 1 Playlist' : '';
+    if (shuf && repText) return `Acak Aktif · ${repText}`;
+    if (shuf) return 'Acak Aktif';
+    if (repText) return repText;
+    return 'Pemutaran Berurutan';
+  }
+
+  function updatePlaybackModeButtonsUI() {
+    const shufActive = Boolean(state.shuffleEnabled);
+    const repMode = state.repeatMode;
+    const shufTitle = shufActive ? 'Acak: Aktif' : 'Acak: Mati';
+    const repTitle =
+      repMode === 'one'
+        ? 'Ulang: 1 Lagu'
+        : repMode === 'all'
+          ? 'Ulang: 1 Playlist'
+          : 'Ulang: Mati';
+
+    [dom.btnShuffleToggle, document.getElementById('btn-np-shuffle')].forEach((btn) => {
+      if (!btn) return;
+      btn.classList.toggle('active-mode', shufActive);
+      btn.setAttribute('aria-pressed', String(shufActive));
+      btn.title = shufTitle;
+    });
+
+    [dom.btnRepeatToggle, document.getElementById('btn-np-repeat')].forEach((btn) => {
+      if (!btn) return;
+      btn.classList.toggle('active-mode', repMode !== 'off');
+      btn.classList.toggle('repeat-one', repMode === 'one');
+      btn.setAttribute('aria-pressed', String(repMode !== 'off'));
+      btn.title = repTitle;
+    });
+
+    const statusEl = document.getElementById('np-mode-status-text');
+    if (statusEl) {
+      statusEl.textContent = getPlaybackModeLabel();
+    }
+  }
+
+  function syncEffectivePlaybackModes() {
+    state.shuffleEnabled = state.inRoom ? state.roomShuffleEnabled : state.soloShuffleEnabled;
+    state.repeatMode = state.inRoom ? state.roomRepeatMode : state.soloRepeatMode;
+    updatePlaybackModeButtonsUI();
+  }
+
+  function toggleShuffleMode() {
+    if (state.inRoom) {
+      const next = !state.roomShuffleEnabled;
+      state.roomShuffleEnabled = next;
+      syncEffectivePlaybackModes();
+      sendWsAction({ action: 'set_playback_mode', shuffle_enabled: next });
+      return;
+    }
+    state.soloShuffleEnabled = !state.soloShuffleEnabled;
+    state.soloPlayedIndices.clear();
+    if (state.soloShuffleEnabled && state.soloQueue.length > 0) {
+      state.soloPlayedIndices.add(state.soloTrackIndex);
+    }
+    saveSoloPlaybackModes();
+    syncEffectivePlaybackModes();
+  }
+
+  function cycleRepeatMode() {
+    const order = ['off', 'all', 'one'];
+    if (state.inRoom) {
+      const nextIdx = (order.indexOf(state.roomRepeatMode) + 1) % order.length;
+      const next = order[nextIdx];
+      state.roomRepeatMode = next;
+      syncEffectivePlaybackModes();
+      sendWsAction({ action: 'set_playback_mode', repeat_mode: next });
+      return;
+    }
+    const nextIdx = (order.indexOf(state.soloRepeatMode) + 1) % order.length;
+    state.soloRepeatMode = order[nextIdx];
+    saveSoloPlaybackModes();
+    syncEffectivePlaybackModes();
+  }
+
+  function toggleAudioMute() {
+    state.audioEl.muted = !state.audioEl.muted;
+    [dom.btnMuteToggle, dom.btnNpMute].forEach((btn) => {
+      if (btn) btn.classList.toggle('active-mode', state.audioEl.muted);
+    });
+  }
+
+  function setAudioVolume(vol) {
+    const clamped = Math.min(1, Math.max(0, Number.isFinite(vol) ? vol : 0.95));
+    state.audioEl.muted = false;
+    state.audioEl.volume = clamped;
+    if (dom.volumeSlider) dom.volumeSlider.value = String(clamped);
+    if (dom.npVolumeSlider) dom.npVolumeSlider.value = String(clamped);
+    [dom.btnMuteToggle, dom.btnNpMute].forEach((btn) => {
+      if (btn) btn.classList.remove('active-mode');
+    });
+  }
+
+  function getEffectiveTrackDurationSec(track) {
+    if (
+      state.audioEl &&
+      Number.isFinite(state.audioEl.duration) &&
+      state.audioEl.duration > 0 &&
+      (!track || state.loadedTrackId === track.id)
+    ) {
+      return state.audioEl.duration;
+    }
+    if (track && Number(track.duration_sec) > 0) {
+      return Number(track.duration_sec);
+    }
+    return 0;
+  }
+
+  function advanceSoloTrack(isManual) {
+    const len = state.soloQueue.length;
+    if (!len) return;
+    const cur = Math.min(state.soloTrackIndex, len - 1);
+
+    if (state.soloShuffleEnabled && len > 1) {
+      state.soloPlayedIndices.add(cur);
+      const remaining = [];
+      for (let i = 0; i < len; i++) {
+        if (!state.soloPlayedIndices.has(i)) remaining.push(i);
+      }
+      if (remaining.length === 0) {
+        if (!isManual && state.soloRepeatMode === 'off') {
+          state.soloPlayedIndices.clear();
+          state.audioEl.pause();
+          state.audioEl.currentTime = 0;
+          updateNowPlayingBar(state.soloQueue[cur], false);
+          return;
+        }
+        state.soloPlayedIndices.clear();
+        state.soloPlayedIndices.add(cur);
+        for (let i = 0; i < len; i++) {
+          if (i !== cur) remaining.push(i);
+        }
+      }
+      const nextIdx = remaining[Math.floor(Math.random() * remaining.length)];
+      state.soloPlayHistory.push(cur);
+      if (state.soloPlayHistory.length > 50) state.soloPlayHistory.shift();
+      state.soloPlayedIndices.add(nextIdx);
+      playSoloTrackAtIndex(nextIdx);
+      return;
+    }
+
+    if (cur + 1 < len) {
+      if (len > 1) {
+        state.soloPlayHistory.push(cur);
+        if (state.soloPlayHistory.length > 50) state.soloPlayHistory.shift();
+      }
+      playSoloTrackAtIndex(cur + 1);
+    } else if (isManual || state.soloRepeatMode === 'all') {
+      if (len > 1) {
+        state.soloPlayHistory.push(cur);
+        if (state.soloPlayHistory.length > 50) state.soloPlayHistory.shift();
+      }
+      playSoloTrackAtIndex(0);
+    } else {
+      state.audioEl.pause();
+      state.audioEl.currentTime = 0;
+      updateNowPlayingBar(state.soloQueue[cur], false);
+    }
+  }
+
+  function prevSoloTrack() {
+    const len = state.soloQueue.length;
+    if (!len) return;
+    const cur = Math.min(state.soloTrackIndex, len - 1);
+    if (state.soloShuffleEnabled && len > 1) {
+      while (state.soloPlayHistory.length > 0) {
+        const prevIdx = state.soloPlayHistory.pop();
+        if (typeof prevIdx === 'number' && prevIdx >= 0 && prevIdx < len && prevIdx !== cur) {
+          playSoloTrackAtIndex(prevIdx);
+          return;
+        }
+      }
+    }
+    playSoloTrackAtIndex((cur - 1 + len) % len);
+  }
+
   function enterLiveRoom(roomName) {
     const target = (roomName || 'Lobby').trim() || 'Lobby';
 
@@ -814,6 +1049,7 @@
     }
 
     loadCustomPlaylists();
+    syncEffectivePlaybackModes();
     updateRoomModeUI();
     renderRoomsUI();
   }
@@ -825,6 +1061,7 @@
     state.inRoom = false;
     state.roomSyncAnchor = null;
     state.pendingRoomAddTrackIds = [];
+    syncEffectivePlaybackModes();
 
     if (state.scheduledPlayTimer) {
       clearTimeout(state.scheduledPlayTimer);
@@ -894,6 +1131,9 @@
 
     if (!silent && !restoredTrack) {
       dom.nowPlayingArtist.textContent = 'Mode Solo Aktif (Mandiri)';
+    }
+    if (typeof window.__senandungSyncNpModal === 'function') {
+      window.__senandungSyncNpModal();
     }
   }
 
@@ -997,6 +1237,9 @@
               dom.roomErrorBanner.classList.add('hidden');
               updateTransportButtonsUI(true);
               highlightActiveTrackRows(track.id);
+              if (typeof window.__senandungSyncNpModal === 'function') {
+                window.__senandungSyncNpModal();
+              }
             })
             .catch((err) => {
               state.pendingPlayPromise = null;
@@ -1031,6 +1274,9 @@
     if (!state.soloQueue.length) return;
     const bounded = ((idx % state.soloQueue.length) + state.soloQueue.length) % state.soloQueue.length;
     state.soloTrackIndex = bounded;
+    if (state.soloShuffleEnabled) {
+      state.soloPlayedIndices.add(bounded);
+    }
     const track = state.soloQueue[bounded];
     playTrackDirectly(track, 0);
   }
@@ -1071,6 +1317,10 @@
     } else {
       state.soloQueue.unshift(track);
       state.soloTrackIndex = 0;
+    }
+    state.soloPlayedIndices.clear();
+    if (state.soloShuffleEnabled) {
+      state.soloPlayedIndices.add(state.soloTrackIndex);
     }
 
     playTrackDirectly(track, 0);
@@ -1122,13 +1372,14 @@
   }
 
   function refreshLikeButtonState(track) {
-    if (!dom.btnLikeCurrent) return;
-    if (!track) {
-      dom.btnLikeCurrent.textContent = '♡';
-      return;
-    }
-    const isFav = (state.customPlaylists.Favorit || []).some((t) => t.id === track.id);
-    dom.btnLikeCurrent.textContent = isFav ? '♥' : '♡';
+    const likeButtons = [dom.btnLikeCurrent, dom.btnNpLike].filter(Boolean);
+    if (!likeButtons.length) return;
+    const isFav = Boolean(track && (state.customPlaylists.Favorit || []).some((t) => t.id === track.id));
+    likeButtons.forEach((btn) => {
+      btn.textContent = isFav ? '♥' : '♡';
+      btn.classList.toggle('liked', isFav);
+      btn.setAttribute('aria-pressed', String(isFav));
+    });
   }
 
   function updateNowPlayingBar(track, isPlaying) {
@@ -1136,8 +1387,12 @@
       dom.nowPlayingTitle.textContent = 'Pilih lagu di Beranda untuk memutar';
       dom.nowPlayingArtist.textContent = state.inRoom ? `Live Room: ${state.roomId}` : 'Mode Solo Aktif';
       dom.nowPlayingArtwork.src = DEFAULT_ARTWORK_SVG;
+      dom.timeDuration.textContent = '0:00';
       refreshLikeButtonState(null);
       updateTransportButtonsUI(false);
+      if (typeof window.__senandungSyncNpModal === 'function') {
+        window.__senandungSyncNpModal();
+      }
       return;
     }
 
@@ -1145,12 +1400,16 @@
     dom.nowPlayingTitle.textContent = track.title;
     dom.nowPlayingArtist.textContent = `${track.artist} • ${modeTag}`;
     dom.nowPlayingArtwork.src = track.thumbnail_url || DEFAULT_ARTWORK_SVG;
-    if (track.duration_sec > 0) {
-      dom.timeDuration.textContent = formatSeconds(track.duration_sec);
+    const effDur = getEffectiveTrackDurationSec(track);
+    if (effDur > 0) {
+      dom.timeDuration.textContent = formatSeconds(effDur);
     }
 
     refreshLikeButtonState(track);
     updateTransportButtonsUI(isPlaying);
+    if (typeof window.__senandungSyncNpModal === 'function') {
+      window.__senandungSyncNpModal();
+    }
 
     if ('mediaSession' in navigator) {
       const artworkSrc = track.thumbnail_url || DEFAULT_ARTWORK_SVG;
@@ -1197,17 +1456,24 @@
       }
     });
 
-    state.audioEl.addEventListener('loadedmetadata', () => {
-      if (state.audioEl.duration > 0 && Number.isFinite(state.audioEl.duration)) {
-        dom.timeDuration.textContent = formatSeconds(state.audioEl.duration);
+    const syncActualAudioDuration = () => {
+      const effDur = getEffectiveTrackDurationSec(state.currentTrack);
+      if (effDur > 0) {
+        dom.timeDuration.textContent = formatSeconds(effDur);
       }
-    });
+      if (typeof window.__senandungSyncNpModal === 'function') {
+        window.__senandungSyncNpModal();
+      }
+    };
+    state.audioEl.addEventListener('loadedmetadata', syncActualAudioDuration);
+    state.audioEl.addEventListener('durationchange', syncActualAudioDuration);
 
     state.audioEl.addEventListener('timeupdate', () => {
       const current = state.audioEl.currentTime || 0;
-      const duration = state.audioEl.duration || 0;
+      const duration = getEffectiveTrackDurationSec(state.currentTrack);
       dom.timeCurrent.textContent = formatSeconds(current);
-      if (duration > 0 && Number.isFinite(duration)) {
+      if (duration > 0) {
+        dom.timeDuration.textContent = formatSeconds(duration);
         const pct = Math.min(100, Math.max(0, (current / duration) * 100));
         dom.progressPlayedBar.style.width = `${pct.toFixed(2)}%`;
         dom.progressRail.setAttribute('aria-valuenow', String(Math.round(pct)));
@@ -1217,6 +1483,7 @@
     state.audioEl.addEventListener('play', () => {
       state.isPlaying = true;
       updateTransportButtonsUI(true);
+      if (state.inRoom) syncActiveRoomSummaryInList(true);
       if ('mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'playing';
       }
@@ -1225,6 +1492,7 @@
     state.audioEl.addEventListener('pause', () => {
       state.isPlaying = false;
       updateTransportButtonsUI(false);
+      if (state.inRoom) syncActiveRoomSummaryInList(false);
       if ('mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'paused';
       }
@@ -1234,24 +1502,20 @@
       if ('mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'none';
       }
-      if (state.repeatMode === 'one') {
-        state.audioEl.currentTime = 0;
-        state.audioEl.play().catch(() => {});
-        return;
-      }
-
       if (state.inRoom) {
         sendWsAction({
           action: 'track_ended',
           finished_index: state.roomTrackIndex
         });
-      } else if (state.soloQueue.length > 0) {
-        if (state.shuffleEnabled && state.soloQueue.length > 1) {
-          const randIdx = Math.floor(Math.random() * state.soloQueue.length);
-          playSoloTrackAtIndex(randIdx);
-        } else {
-          playSoloTrackAtIndex(state.soloTrackIndex + 1);
-        }
+        return;
+      }
+      if (state.soloRepeatMode === 'one') {
+        state.audioEl.currentTime = 0;
+        state.audioEl.play().catch(() => {});
+        return;
+      }
+      if (state.soloQueue.length > 0) {
+        advanceSoloTrack(false);
       }
     });
 
@@ -1290,7 +1554,7 @@
           } else if (state.inRoom) {
             sendWsAction({ action: 'prev_track' });
           } else if (state.soloQueue.length > 0) {
-            playSoloTrackAtIndex(state.soloTrackIndex - 1);
+            prevSoloTrack();
           }
         });
 
@@ -1298,11 +1562,7 @@
           if (state.inRoom) {
             sendWsAction({ action: 'next_track' });
           } else if (state.soloQueue.length > 0) {
-            if (state.shuffleEnabled && state.soloQueue.length > 1) {
-              playSoloTrackAtIndex(Math.floor(Math.random() * state.soloQueue.length));
-            } else {
-              playSoloTrackAtIndex(state.soloTrackIndex + 1);
-            }
+            advanceSoloTrack(true);
           }
         });
 
@@ -2256,8 +2516,16 @@
       case 'room_state_snapshot': {
         state.roomPlaylist = Array.isArray(data.playlist) ? data.playlist : [];
         state.roomTrackIndex = typeof data.current_track_index === 'number' ? data.current_track_index : 0;
+        if (typeof data.shuffle_enabled === 'boolean') {
+          state.roomShuffleEnabled = data.shuffle_enabled;
+        }
+        if (typeof data.repeat_mode === 'string') {
+          state.roomRepeatMode = data.repeat_mode;
+        }
+        syncEffectivePlaybackModes();
         renderConnectedUsers(data.connected_users || []);
         renderRoomPlaylistTab();
+        syncActiveRoomSummaryInList(Boolean(data.is_playing));
 
         // Flush any queued room track additions requested while joining
         if (state.pendingRoomAddTrackIds.length > 0) {
@@ -2300,6 +2568,23 @@
             updateNowPlayingBar(activeTrack, false);
           }
         }
+        if (typeof window.__senandungSyncNpModal === 'function') {
+          window.__senandungSyncNpModal();
+        }
+        break;
+      }
+
+      case 'playback_mode_updated': {
+        if (typeof data.shuffle_enabled === 'boolean') {
+          state.roomShuffleEnabled = data.shuffle_enabled;
+        }
+        if (typeof data.repeat_mode === 'string') {
+          state.roomRepeatMode = data.repeat_mode;
+        }
+        syncEffectivePlaybackModes();
+        if (typeof window.__senandungSyncNpModal === 'function') {
+          window.__senandungSyncNpModal();
+        }
         break;
       }
 
@@ -2322,6 +2607,10 @@
           state.roomTrackIndex = delta.payload.current_track_index;
         }
         renderRoomPlaylistTab();
+        syncActiveRoomSummaryInList();
+        if (typeof window.__senandungSyncNpModal === 'function') {
+          window.__senandungSyncNpModal();
+        }
         break;
       }
 
@@ -2329,12 +2618,17 @@
         state.roomPlaylist = Array.isArray(data.playlist) ? data.playlist : [];
         state.roomTrackIndex = typeof data.current_track_index === 'number' ? data.current_track_index : 0;
         renderRoomPlaylistTab();
+        syncActiveRoomSummaryInList();
+        if (typeof window.__senandungSyncNpModal === 'function') {
+          window.__senandungSyncNpModal();
+        }
         break;
       }
 
       case 'playback_sync': {
         state.roomTrackIndex = typeof data.current_track_index === 'number' ? data.current_track_index : 0;
         renderRoomPlaylistTab();
+        syncActiveRoomSummaryInList(Boolean(data.is_playing));
         if (!state.inRoom) break;
 
         const activeTrack = state.roomPlaylist[state.roomTrackIndex];
@@ -2351,6 +2645,10 @@
           state.audioEl.pause();
           state.currentTrack = activeTrack;
           state.loadedTrackId = activeTrack.id;
+          const streamUrl = `/api/v1/stream/${encodeURIComponent(activeTrack.id)}`;
+          if (!state.audioEl.src || !state.audioEl.src.endsWith(streamUrl)) {
+            state.audioEl.src = streamUrl;
+          }
           if (typeof data.seek_position_sec === 'number') {
             try {
               state.audioEl.currentTime = data.seek_position_sec;
@@ -2358,11 +2656,15 @@
           }
           updateNowPlayingBar(activeTrack, false);
         }
+        if (typeof window.__senandungSyncNpModal === 'function') {
+          window.__senandungSyncNpModal();
+        }
         break;
       }
 
       case 'users_updated': {
         renderConnectedUsers(data.connected_users || []);
+        syncActiveRoomSummaryInList();
         break;
       }
 
@@ -2790,7 +3092,7 @@
       } else if (state.inRoom) {
         sendWsAction({ action: 'prev_track' });
       } else if (state.soloQueue.length > 0) {
-        playSoloTrackAtIndex(state.soloTrackIndex - 1);
+        prevSoloTrack();
       }
     });
 
@@ -2832,34 +3134,24 @@
       if (state.inRoom) {
         sendWsAction({ action: 'next_track' });
       } else if (state.soloQueue.length > 0) {
-        if (state.shuffleEnabled && state.soloQueue.length > 1) {
-          playSoloTrackAtIndex(Math.floor(Math.random() * state.soloQueue.length));
-        } else {
-          playSoloTrackAtIndex(state.soloTrackIndex + 1);
-        }
+        advanceSoloTrack(true);
       }
     });
 
     dom.btnShuffleToggle.addEventListener('click', () => {
-      state.shuffleEnabled = !state.shuffleEnabled;
-      dom.btnShuffleToggle.classList.toggle('active-mode', state.shuffleEnabled);
-      dom.btnShuffleToggle.title = state.shuffleEnabled ? 'Shuffle: Aktif' : 'Shuffle: Mati';
+      toggleShuffleMode();
     });
 
     dom.btnRepeatToggle.addEventListener('click', () => {
-      state.repeatMode = state.repeatMode === 'all' ? 'one' : 'all';
-      dom.btnRepeatToggle.classList.toggle('active-mode', state.repeatMode === 'one');
-      dom.btnRepeatToggle.title = state.repeatMode === 'one' ? 'Repeat: 1 Lagu' : 'Repeat: Semua';
+      cycleRepeatMode();
     });
 
     dom.btnMuteToggle.addEventListener('click', () => {
-      state.audioEl.muted = !state.audioEl.muted;
-      dom.btnMuteToggle.classList.toggle('active-mode', state.audioEl.muted);
+      toggleAudioMute();
     });
 
     dom.volumeSlider.addEventListener('input', () => {
-      state.audioEl.muted = false;
-      state.audioEl.volume = parseFloat(dom.volumeSlider.value);
+      setAudioVolume(parseFloat(dom.volumeSlider.value));
     });
 
     dom.progressRail.addEventListener('click', (ev) => {
@@ -3197,7 +3489,12 @@
           closeAdminModal();
         }
         if (dom.npModal && !dom.npModal.classList.contains('hidden')) {
-          dom.npModal.classList.add('hidden');
+          if (typeof window.__senandungCloseNpModal === 'function') {
+            window.__senandungCloseNpModal();
+          } else {
+            dom.npModal.classList.add('hidden');
+            document.body.style.overflow = '';
+          }
         }
         if (dom.roomAddMusicModal && !dom.roomAddMusicModal.classList.contains('hidden')) {
           dom.roomAddMusicModal.classList.add('hidden');
@@ -3315,14 +3612,17 @@
     }, 4000);
     refreshDownloadQueueUI();
 
-    // Now Playing Full Modal (Fixed selector & button references)
+    // Full-Screen Cinematic Now Playing Focus Stage
     const playerTrigger = dom.playerNowTrigger;
+    const btnOpenFocus = dom.btnOpenFocusView;
+    const playerInnerBar = dom.playerBar ? dom.playerBar.querySelector('.ytm-player-inner') : null;
     const npModal = dom.npModal;
     const btnCloseNp = document.getElementById('btn-close-np-modal');
     const npArt = document.getElementById('np-modal-art');
     const npTitle = document.getElementById('np-modal-title');
     const npArtist = document.getElementById('np-modal-artist');
     const npMode = document.getElementById('np-modal-mode');
+    const npModeStatus = document.getElementById('np-mode-status-text');
     const npSeek = document.getElementById('np-modal-seek');
     const npCur = document.getElementById('np-modal-time-cur');
     const npDur = document.getElementById('np-modal-time-dur');
@@ -3333,10 +3633,116 @@
     const npNext = document.getElementById('btn-np-next');
     const npShuffle = document.getElementById('btn-np-shuffle');
     const npRepeat = document.getElementById('btn-np-repeat');
+    const npLikeBtn = dom.btnNpLike || document.getElementById('btn-np-like');
+    const npMuteBtn = dom.btnNpMute || document.getElementById('btn-np-mute');
+    const npVolSlider = dom.npVolumeSlider || document.getElementById('np-volume-slider');
+    const npTabQueue = document.getElementById('btn-np-tab-queue');
     const npLyricsToggle = document.getElementById('btn-np-lyrics-toggle');
+    const npPanelQueue = document.getElementById('np-panel-queue');
+    const npQueueList = document.getElementById('np-queue-list');
+    const npQueueCount = document.getElementById('np-queue-count');
     const npDetailsPanel = document.getElementById('np-modal-details-panel');
     const npMeta = document.getElementById('np-modal-meta');
     const npLyrics = document.getElementById('np-modal-lyrics');
+
+    function isYoutubeArtwork(track, artSrc) {
+      if (!artSrc || artSrc.startsWith('data:image/svg+xml')) return false;
+      if (artSrc.includes('/api/v1/thumbnail/') || artSrc.includes('ytimg.com')) return true;
+      return Boolean(track && track.youtube_id && !String(track.youtube_id).startsWith('local_'));
+    }
+
+    function switchNpSideTab(tab) {
+      const showDetails = tab === 'details';
+      if (npTabQueue) {
+        npTabQueue.classList.toggle('active', !showDetails);
+        npTabQueue.setAttribute('aria-selected', String(!showDetails));
+      }
+      if (npLyricsToggle) {
+        npLyricsToggle.classList.toggle('active', showDetails);
+        npLyricsToggle.setAttribute('aria-selected', String(showDetails));
+      }
+      if (npPanelQueue) npPanelQueue.classList.toggle('hidden', showDetails);
+      if (npDetailsPanel) npDetailsPanel.classList.toggle('hidden', !showDetails);
+    }
+
+    function renderNpQueueList(activeTrack) {
+      if (!npQueueList) return;
+      const queue = state.inRoom
+        ? state.roomPlaylist
+        : (state.soloQueue && state.soloQueue.length ? state.soloQueue : state.libraryTracks);
+      const activeIdx = state.inRoom ? state.roomTrackIndex : state.soloTrackIndex;
+
+      if (npQueueCount) npQueueCount.textContent = String(queue.length);
+      npQueueList.innerHTML = '';
+
+      if (!queue.length) {
+        const empty = document.createElement('div');
+        empty.className = 'ytm-muted-sm';
+        empty.textContent = state.inRoom
+          ? 'Antrean Live Room masih kosong. Tambahkan lagu dari Beranda atau Eksplorasi.'
+          : 'Belum ada lagu di antrean Solo.';
+        npQueueList.appendChild(empty);
+        return;
+      }
+
+      queue.forEach((item, idx) => {
+        const isCurrent =
+          (activeTrack && item.id === activeTrack.id && idx === activeIdx) ||
+          idx === activeIdx;
+        const rowBtn = document.createElement('button');
+        rowBtn.type = 'button';
+        rowBtn.className = `ytm-np-queue-item${isCurrent ? ' active' : ''}`;
+
+        const idxEl = document.createElement('span');
+        idxEl.className = 'ytm-np-queue-idx';
+        idxEl.textContent = String(idx + 1);
+
+        const thumb = document.createElement('img');
+        thumb.className = 'ytm-np-queue-thumb';
+        thumb.width = 40;
+        thumb.height = 40;
+        thumb.alt = '';
+        thumb.src = item.thumbnail_url || DEFAULT_ARTWORK_SVG;
+        thumb.onerror = () => {
+          thumb.src = DEFAULT_ARTWORK_SVG;
+        };
+
+        const meta = document.createElement('div');
+        meta.className = 'ytm-np-queue-meta';
+        const titleEl = document.createElement('div');
+        titleEl.className = 'ytm-np-queue-title';
+        titleEl.textContent = item.title || 'Tanpa Judul';
+        const subEl = document.createElement('div');
+        subEl.className = 'ytm-np-queue-sub';
+        const durText = item.duration_sec > 0 ? ` • ${formatSeconds(item.duration_sec)}` : '';
+        subEl.textContent = `${item.artist || 'Koleksi Lokal'}${durText}`;
+        meta.appendChild(titleEl);
+        meta.appendChild(subEl);
+
+        rowBtn.appendChild(idxEl);
+        rowBtn.appendChild(thumb);
+        rowBtn.appendChild(meta);
+
+        if (isCurrent) {
+          const badge = document.createElement('span');
+          badge.className = 'ytm-np-queue-badge';
+          badge.textContent = state.audioEl && !state.audioEl.paused ? 'Diputar' : 'Aktif';
+          rowBtn.appendChild(badge);
+        }
+
+        rowBtn.addEventListener('click', () => {
+          if (state.inRoom) {
+            sendWsAction({ action: 'select_track', track_index: idx });
+            playTrackDirectly(item, 0);
+          } else {
+            state.soloQueue = queue.slice();
+            playSoloTrackAtIndex(idx);
+          }
+        });
+
+        npQueueList.appendChild(rowBtn);
+      });
+    }
 
     function syncNpModal() {
       if (!npModal || npModal.classList.contains('hidden')) return;
@@ -3344,23 +3750,31 @@
         state.currentTrack ||
         (state.inRoom ? state.roomPlaylist[state.roomTrackIndex] : state.soloQueue[state.soloTrackIndex]) ||
         state.libraryTracks.find((t) => t.id === state.loadedTrackId);
+      const isPlaying = state.audioEl && !state.audioEl.paused;
+      const effectiveDur = getEffectiveTrackDurationSec(track);
+
       if (track) {
         if (npTitle) npTitle.textContent = track.title || 'Tanpa Judul';
         if (npArtist) npArtist.textContent = track.artist || 'Artis Tidak Diketahui';
         if (npArt) {
-          npArt.src = track.thumbnail_url || DEFAULT_ARTWORK_SVG;
+          const artSrc = track.thumbnail_url || DEFAULT_ARTWORK_SVG;
+          if (npArt.getAttribute('src') !== artSrc) {
+            npArt.src = artSrc;
+          }
           npArt.onerror = () => {
             npArt.src = DEFAULT_ARTWORK_SVG;
+            npArt.classList.remove('is-yt-art');
           };
-          npArt.classList.toggle('playing', state.audioEl && !state.audioEl.paused);
+          npArt.classList.toggle('is-yt-art', isYoutubeArtwork(track, artSrc));
+          npArt.classList.toggle('playing', isPlaying);
         }
         if (npMeta) {
           npMeta.innerHTML = '';
           const entries = [
-            ['Durasi', track.duration_sec ? formatSeconds(track.duration_sec) : '--:--'],
+            ['Durasi', effectiveDur > 0 ? formatSeconds(effectiveDur) : '--:--'],
             ['Mode', state.inRoom ? `Room ${state.roomId}` : 'Mode Solo'],
             ['Sumber', track.youtube_id && !String(track.youtube_id).startsWith('local_') ? 'YouTube / Lokal' : 'Koleksi Lokal'],
-            ['Status', state.audioEl && !state.audioEl.paused ? 'Memutar' : 'Jeda']
+            ['Status', isPlaying ? 'Memutar' : 'Jeda']
           ];
           entries.forEach(([k, v]) => {
             const div = document.createElement('div');
@@ -3371,50 +3785,92 @@
             npMeta.appendChild(div);
           });
         }
+        if (npLyrics) {
+          npLyrics.textContent =
+            `Lirik untuk "${track.title || 'Lagu ini'}" (${track.artist || 'Artis Tidak Diketahui'}) belum tersedia secara offline di server.\n` +
+            `Gunakan tab Eksplorasi > Lirik & Karaoke untuk mencari versi lirik lagu ini.`;
+        }
+      } else {
+        if (npTitle) npTitle.textContent = 'Pilih lagu di Beranda';
+        if (npArtist) npArtist.textContent = state.inRoom ? `Live Room: ${state.roomId}` : 'Mode Solo Aktif';
+        if (npArt) {
+          npArt.src = DEFAULT_ARTWORK_SVG;
+          npArt.classList.remove('is-yt-art', 'playing');
+        }
+        if (npMeta) npMeta.innerHTML = '';
+        if (npLyrics) npLyrics.textContent = 'Pilih lagu untuk melihat detail dan lirik.';
       }
+
       if (npMode) npMode.textContent = state.inRoom ? `Live Room: ${state.roomId}` : 'Mode Solo';
-      const isPlaying = state.audioEl && !state.audioEl.paused;
+      if (npModeStatus) npModeStatus.textContent = getPlaybackModeLabel();
       if (npIconPlay && npIconPause) {
         npIconPlay.classList.toggle('hidden', isPlaying);
         npIconPause.classList.toggle('hidden', !isPlaying);
       }
-      if (state.audioEl && Number.isFinite(state.audioEl.duration) && state.audioEl.duration > 0) {
-        const cur = state.audioEl.currentTime || 0;
-        const dur = state.audioEl.duration;
-        if (npSeek) npSeek.value = String(Math.round((cur / dur) * 100));
-        if (npCur) npCur.textContent = formatSeconds(cur);
-        if (npDur) npDur.textContent = formatSeconds(dur);
+
+      const cur = state.audioEl ? state.audioEl.currentTime || 0 : 0;
+      if (npCur) npCur.textContent = formatSeconds(cur);
+      if (npDur) npDur.textContent = formatSeconds(effectiveDur);
+      if (npSeek) {
+        npSeek.value = effectiveDur > 0 ? String(Math.min(100, Math.round((cur / effectiveDur) * 100))) : '0';
       }
-      if (npShuffle) {
-        npShuffle.style.color = state.shuffleEnabled ? '#ff6b81' : '';
-        npShuffle.title = state.shuffleEnabled ? 'Shuffle: Aktif' : 'Shuffle: Mati';
-      }
-      if (npRepeat) {
-        npRepeat.style.color = state.repeatMode === 'one' ? '#ff6b81' : '';
-        npRepeat.title = state.repeatMode === 'one' ? 'Repeat: 1 Lagu' : 'Repeat: Semua';
+
+      if (npMuteBtn) npMuteBtn.classList.toggle('active-mode', Boolean(state.audioEl && state.audioEl.muted));
+      if (npVolSlider && state.audioEl) npVolSlider.value = String(state.audioEl.volume);
+      refreshLikeButtonState(track || null);
+      updatePlaybackModeButtonsUI();
+      renderNpQueueList(track || null);
+    }
+
+    function openFocusModal() {
+      if (!npModal) return;
+      npModal.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+      syncNpModal();
+      if (btnCloseNp) btnCloseNp.focus();
+    }
+
+    function closeFocusModal() {
+      if (!npModal || npModal.classList.contains('hidden')) return;
+      npModal.classList.add('hidden');
+      document.body.style.overflow = '';
+      if (btnOpenFocus) {
+        btnOpenFocus.focus();
+      } else if (playerTrigger) {
+        playerTrigger.focus();
       }
     }
 
+    window.__senandungSyncNpModal = syncNpModal;
+    window.__senandungCloseNpModal = closeFocusModal;
+
     if (playerTrigger && npModal) {
-      const openNp = (ev) => {
-        if (ev.target && ev.target.closest && ev.target.closest('#btn-like-current')) {
-          return;
-        }
-        npModal.classList.remove('hidden');
-        syncNpModal();
-      };
-      playerTrigger.addEventListener('click', openNp);
+      playerTrigger.addEventListener('click', openFocusModal);
       playerTrigger.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' || ev.key === ' ') {
           ev.preventDefault();
-          openNp(ev);
+          openFocusModal();
         }
       });
     }
+    if (btnOpenFocus && npModal) {
+      btnOpenFocus.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        openFocusModal();
+      });
+    }
+    if (playerInnerBar && npModal) {
+      playerInnerBar.addEventListener('click', (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest('button, input, [role="slider"], #player-now-trigger')) {
+          return;
+        }
+        openFocusModal();
+      });
+    }
     if (btnCloseNp && npModal) {
-      btnCloseNp.addEventListener('click', () => npModal.classList.add('hidden'));
+      btnCloseNp.addEventListener('click', closeFocusModal);
       npModal.addEventListener('click', (e) => {
-        if (e.target === npModal) npModal.classList.add('hidden');
+        if (e.target === npModal) closeFocusModal();
       });
     }
     if (npPlayBtn && dom.btnPlayToggle) {
@@ -3435,16 +3891,36 @@
         setTimeout(syncNpModal, 120);
       });
     }
-    if (npShuffle && dom.btnShuffleToggle) {
+    if (npShuffle) {
       npShuffle.addEventListener('click', () => {
-        dom.btnShuffleToggle.click();
-        setTimeout(syncNpModal, 50);
+        toggleShuffleMode();
+        syncNpModal();
       });
     }
-    if (npRepeat && dom.btnRepeatToggle) {
+    if (npRepeat) {
       npRepeat.addEventListener('click', () => {
-        dom.btnRepeatToggle.click();
-        setTimeout(syncNpModal, 50);
+        cycleRepeatMode();
+        syncNpModal();
+      });
+    }
+    if (npLikeBtn) {
+      npLikeBtn.addEventListener('click', () => {
+        const activeTrack =
+          state.currentTrack ||
+          (state.inRoom ? state.roomPlaylist[state.roomTrackIndex] : state.soloQueue[state.soloTrackIndex]) ||
+          state.libraryTracks[0];
+        if (activeTrack) toggleFavoriteTrack(activeTrack);
+      });
+    }
+    if (npMuteBtn) {
+      npMuteBtn.addEventListener('click', () => {
+        toggleAudioMute();
+        syncNpModal();
+      });
+    }
+    if (npVolSlider) {
+      npVolSlider.addEventListener('input', () => {
+        setAudioVolume(parseFloat(npVolSlider.value));
       });
     }
     if (npSeek) {
@@ -3456,21 +3932,20 @@
         }
       });
     }
-    if (npLyricsToggle && npDetailsPanel) {
+    if (npTabQueue) {
+      npTabQueue.addEventListener('click', () => switchNpSideTab('queue'));
+    }
+    if (npLyricsToggle) {
       npLyricsToggle.addEventListener('click', () => {
-        const hidden = npDetailsPanel.classList.toggle('hidden');
-        npLyricsToggle.setAttribute('aria-pressed', String(!hidden));
-        if (!hidden && npLyrics) {
-          const t = npTitle ? npTitle.textContent : '';
-          const a = npArtist ? npArtist.textContent : '';
-          npLyrics.textContent = `Lirik untuk "${t}" (${a}) belum tersedia secara offline di server.\nGunakan tab Eksplorasi > Lirik & Karaoke untuk mencari versi lirik lagu ini.`;
-        }
+        const alreadyDetails = npLyricsToggle.classList.contains('active');
+        switchNpSideTab(alreadyDetails ? 'queue' : 'details');
       });
     }
     if (state.audioEl) {
       state.audioEl.addEventListener('timeupdate', syncNpModal);
       state.audioEl.addEventListener('play', syncNpModal);
       state.audioEl.addEventListener('pause', syncNpModal);
+      state.audioEl.addEventListener('loadedmetadata', syncNpModal);
     }
   }
 
@@ -3547,6 +4022,7 @@
     cleanupLegacyServiceWorkers();
     initDeviceProfileAndAvatar();
     initViewMode();
+    loadSoloPlaybackModes();
     loadHistoryFromStorage();
     loadCustomPlaylists();
     updateRoomModeUI();
