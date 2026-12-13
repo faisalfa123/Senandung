@@ -62,9 +62,24 @@ Installer akan mendeteksi arsitektur (`x86_64`, `aarch64`/`arm64`, `armv7l`), me
 Memasang binary ke `~/.local/bin/senandung`, konfigurasi ke `~/.config/senandung/config.env`, dan service ke `~/.config/systemd/user/senandung.service`.
 
 ### 3. Uninstall
+
+**One-Liner (Tanpa Clone Repo):**
 ```bash
-./scripts/uninstall.sh          # Hapus binary & systemd unit (data tetap aman)
-./scripts/uninstall.sh --user   # Hapus instalasi user mode
+# System Service (menggunakan curl):
+bash <(curl -fsSL https://raw.githubusercontent.com/faisalfa123/Senandung/main/scripts/uninstall.sh)
+
+# System Service (menggunakan wget):
+wget -qO /tmp/senandung-uninstall.sh https://raw.githubusercontent.com/faisalfa123/Senandung/main/scripts/uninstall.sh && bash /tmp/senandung-uninstall.sh && rm -f /tmp/senandung-uninstall.sh
+
+# Non-Root User Mode:
+bash <(curl -fsSL https://raw.githubusercontent.com/faisalfa123/Senandung/main/scripts/uninstall.sh) --user
+```
+> **Catatan:** Gunakan `bash <(curl ...)` (bukan `curl ... | bash`) agar `sudo` tetap dapat meminta password secara interaktif saat menghapus System Service.
+
+**Dari Repo Lokal:**
+```bash
+bash scripts/uninstall.sh          # Hapus binary & systemd unit (data tetap aman)
+bash scripts/uninstall.sh --user   # Hapus instalasi user mode
 ```
 Tambahkan `--purge` untuk ikut menghapus database `state.db`, cache, log, dan file `.env` (koleksi musik Anda tetap tidak disentuh).
 
@@ -202,6 +217,22 @@ flowchart TD
     M -->|"Valid"| N["Eksekusi Perubahan ke State & Sled DB"]
     M -->|"Salah / Terkunci"| O["Tolak (401/403/429) atau Reset via Pertanyaan Keamanan"]
 ```
+
+---
+
+## Troubleshooting
+
+### Lagu di Folder Musik Tidak Terdeteksi
+1. Cek path folder musik yang aktif lewat diagnostik:
+   ```bash
+   sudo -u senandung /usr/local/bin/senandung --check --env-file /etc/senandung/senandung.env
+   ```
+2. Pastikan `SENANDUNG_MUSIC_DIR` di `/etc/senandung/senandung.env` (atau `~/.config/senandung/config.env` untuk `--user`) sudah mengarah ke folder lagu Anda.
+3. Untuk System Service (`User=senandung`), pastikan user `senandung` memiliki izin baca ke folder musik tersebut (dan folder induknya tidak terkunci `700`):
+   ```bash
+   sudo chown -R senandung:senandung /path/ke/folder/musik
+   sudo systemctl restart senandung.service
+   ```
 
 ---
 

@@ -55,6 +55,23 @@ while [ $# -gt 0 ]; do
 done
 
 if [ "$USER_MODE" -eq 1 ]; then
+  UID_NUM=$(id -u)
+  if [ -z "${XDG_RUNTIME_DIR:-}" ] && [ -d "/run/user/${UID_NUM}" ]; then
+    export XDG_RUNTIME_DIR="/run/user/${UID_NUM}"
+  fi
+  if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -S "${XDG_RUNTIME_DIR}/bus" ]; then
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR}/bus"
+  fi
+  if [ "$UID_NUM" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
+    if ! systemctl --user status >/dev/null 2>&1; then
+      echo "  [INFO] Mode --user dijalankan sebagai root tanpa user D-Bus session."
+      echo "  [INFO] Otomatis beralih ke System Service (/etc/systemd/system/senandung.service)."
+      USER_MODE=0
+    fi
+  fi
+fi
+
+if [ "$USER_MODE" -eq 1 ]; then
   BIN_DEST="${HOME}/.local/bin/senandung"
   ENV_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/senandung"
   DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/senandung"
@@ -69,6 +86,7 @@ if [ "$USER_MODE" -eq 1 ]; then
   else
     rm -f "$UNIT_FILE"
   fi
+  pkill -u "$(id -u)" -x senandung 2>/dev/null || true
   rm -f "$BIN_DEST"
 
   if [ "$PURGE" -eq 1 ]; then
@@ -91,6 +109,7 @@ else
   else
     run_priv rm -f "$UNIT_FILE"
   fi
+  run_priv pkill -x senandung 2>/dev/null || true
   run_priv rm -f "$BIN_DEST"
 
   if [ "$PURGE" -eq 1 ]; then
