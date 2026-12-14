@@ -1,8 +1,8 @@
-# Senandung v3.3.0 (Native Linux Edition)
+# Senandung v3.4.0 (Onyx UI & Native Linux Edition)
 
 > Ultra-Lightweight Self-Hosted Music Server & PWA with Multi-Device Audio Sync
 
-Senandung **v3.3.0** adalah server musik self-hosted berarsitektur **Rust (Axum + Sled)** yang berjalan langsung (*native*) di Linux tanpa container maupun orkestrator eksternal, cocok untuk STB/SBC ARM (`HG680P`, `Odroid`, `Raspberry Pi`), server Debian/Ubuntu, maupun desktop Linux (`x86_64`).
+Senandung **v3.4.0** adalah server musik self-hosted berarsitektur **Rust (Axum + Sled)** yang berjalan langsung (*native*) di Linux tanpa container maupun orkestrator eksternal, cocok untuk STB/SBC ARM (`HG680P`, `Odroid`, `Raspberry Pi`), server Debian/Ubuntu, maupun desktop Linux (`x86_64`).
 
 ---
 
@@ -22,7 +22,9 @@ Senandung **v3.3.0** adalah server musik self-hosted berarsitektur **Rust (Axum 
    - **Admin PIN** (salted SHA-256) hanya melindungi aksi administratif: membuat & menghapus Live Room, menghapus lagu secara permanen dari disk & DB, menghapus playlist kustom, serta mengubah Admin PIN.
    - Mendukung setup pertanyaan keamanan untuk reset PIN via web UI (`Lupa Admin PIN?`), serta flag darurat `--reset-admin` melalui terminal Linux.
 5. **3-Tier Caching & Perlindungan SD Card**:
-   - Asset statis dari RAM (`ETag`), cache HTTP & Service Worker PWA (`v3.3.0`), LRU disk cache thumbnail terikat (`SENANDUNG_THUMB_CACHE_MB`), streaming audio chunk **8 KB** dengan HTTP Range penuh (`206` & `416`, tanpa kompresi CPU), dan database `sled` dengan flush berkala 5 detik.
+   - Asset statis dari RAM (`ETag`), cache HTTP & Service Worker PWA (`v3.4.0`), LRU disk cache thumbnail terikat (`SENANDUNG_THUMB_CACHE_MB`), streaming audio chunk **8 KB** dengan HTTP Range penuh (`206` & `416`, tanpa kompresi CPU), dan database `sled` dengan flush berkala 5 detik.
+6. **Antarmuka PWA Onyx (Gelap & Terang, 5 Tab, Responsif 3-State)**:
+   - Desain Onyx dengan tema gelap default (`#060606` / coral-red `#ff4e43`) dan mode terang (`#fbf7f7` / `#d60010`) teruji kontras WCAG AA, navigasi 5 tab (**Beranda**, **Eksplorasi**, **Playlist**, **Room**, **Pengaturan**), tata letak adaptif Desktop/Tablet/Ponsel, ikon SVG luring, dan *Track Action Sheet* di ponsel.
 
 ---
 
@@ -126,7 +128,7 @@ Urutan prioritas konfigurasi: **CLI Flags > OS Environment Variables > File `.en
 
 ---
 
-## REST API Endpoints (v3.3.0)
+## REST API Endpoints (v3.4.0)
 
 | Endpoint | Method | Auth | Deskripsi |
 | :--- | :--- | :--- | :--- |
@@ -159,7 +161,7 @@ Urutan prioritas konfigurasi: **CLI Flags > OS Environment Variables > File `.en
 ```text
 Senandung/
 ├── .github/workflows/build.yml   # CI/CD build & release multi-arch Linux (x86_64, arm64, armv7l)
-├── Cargo.toml                    # Konfigurasi crate Rust (v3.3.0, sha2, sled, axum)
+├── Cargo.toml                    # Konfigurasi crate Rust (v3.4.0, sha2, sled, axum)
 ├── scripts/
 │   ├── install.sh                # Installer Native Linux (systemd system & --user non-root)
 │   └── uninstall.sh              # Uninstaller systemd unit & opsi --purge
@@ -185,9 +187,9 @@ Senandung/
 │   ├── admin_and_api_test.rs     # Uji integrasi Admin PIN, CRUD, WS isolasi, & real-TCP HTTP
 │   └── streaming_test.rs         # Uji HTTP Range 206/416 tanpa kompresi
 └── web/
-    ├── index.html                # Antarmuka PWA (Dark Theme, Modal Admin/Room/NowPlaying)
-    ├── app.js                    # HTML5 Audio Engine, Solo/Room Sync, & manajemen sesi Admin
-    ├── style.css                 # Styling responsif Desktop, Tablet, & Mobile
+    ├── index.html                # Antarmuka PWA Onyx (5 Tab, Modal Admin/Room/NowPlaying, Sheet)
+    ├── app.js                    # HTML5 Audio Engine, Tema Dark/Light, Solo/Room Sync, & Admin
+    ├── style.css                 # Styling Onyx Dark/Light & responsif 3-state (Desktop/Tablet/Mobile)
     └── sw.js                     # Pembersih Service Worker & cache lama saat upgrade
 ```
 

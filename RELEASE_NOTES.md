@@ -1,9 +1,32 @@
-# Release Notes - Senandung v3.3.0 (Native Linux Edition)
+# Release Notes - Senandung v3.4.0 (Onyx UI Edition)
+
+**Tanggal Rilis:** 13 Desember 2026
+**Status:** Native Linux Release (`v3.4.0`)
+
+## Ringkasan Perubahan (v3.4.0)
+
+### 1. Pembaruan Antarmuka Onyx (Dark Default & Light Mode)
+- Menghadirkan sistem desain **Onyx** (`#060606`, `#1b1918`, aksen coral-red `#ff4e43`) sebagai tema gelap default serta mode terang (`#fbf7f7`, `#ffffff`, `#d60010`) yang dapat diganti langsung dengan preferensi tersimpan (`senandung_theme`) dan token kontras teruji WCAG AA (`>= 4.5:1`).
+- Memperbarui identitas visual dengan logo Senandung baru (lingkaran aksen dengan bulan sabit dan bintang), tipografi `Archivo` + `Geist` (non-blocking dengan fallback sistem), serta seluruh ikon menggunakan SVG inline agar UI tetap tampil penuh tanpa internet.
+
+### 2. Navigasi 5 Tab & Tata Letak Responsif 3-State
+- Menyatukan navigasi menjadi 5 tab utama berbahasa Indonesia: **Beranda**, **Eksplorasi**, **Playlist**, **Room**, dan **Pengaturan**.
+- **Desktop (`>=1100px`)**: bilah sisi kiri mengambang yang dapat dilipat menjadi rail (`76px`), topbar pencarian, serta dok pemutar 3 zona di bagian bawah.
+- **Tablet (`768px-1099px`)**: rail ringkas dengan grid responsif 3 kolom.
+- **Ponsel (`<768px` atau mode `Ponsel`)**: dok navigasi kaca 5 tab di bagian bawah, mini-player mengambang di atas dok, tombol cepat pencarian Beranda, dan *Track Action Sheet* (`⋯`) untuk mengelola antrean, playlist, maupun penghapusan lagu dengan aman.
+
+### 3. Beranda Editorial & Tab Pengaturan Nyata
+- **Beranda**: rak Album & Folder persegi dengan tombol putar cepat, cip filter interaktif, kartu poster 4:5 (menggabungkan Playlist kustom dan Grup Band), serta baris lagu ringkas `52px` untuk *Baru Diputar* dan *Semua Lagu*.
+- **Pengaturan**: profil perangkat & pilihan 8 avatar retro, daftar perangkat terhubung Live Room, toggle Tema (Gelap/Terang), mode layar (`Otomatis / Desktop / Ponsel`), *Sleep Timer*, info penyimpanan & pindai ulang pustaka, serta status keamanan Admin PIN dan info server `v3.4.0`.
+
+---
+
+## Senandung v3.3.0 (Native Linux Edition)
 
 **Tanggal Rilis:** 10 Desember 2026
 **Status:** Native Linux Release (`v3.3.0`)
 
-## Ringkasan Perubahan (v3.3.0)
+### Ringkasan Perubahan (v3.3.0)
 
 ### 1. Native Linux Mandiri (Tanpa Integrasi Mastermind)
 - Menghapus seluruh integrasi Mastermind (`scripts/mastermind.sh`, `senandung.batasan.toml`, path sandbox khusus, dan skrip/binary lama di `bin/`).

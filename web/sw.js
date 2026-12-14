@@ -1,4 +1,4 @@
-// Legacy Service Worker cleanup for Senandung v3.3.0 (no fetch interception)
+// Legacy Service Worker cleanup for Senandung v3.4.0 (no fetch interception)
 self.addEventListener('install', () => {
   self.skipWaiting();
 });

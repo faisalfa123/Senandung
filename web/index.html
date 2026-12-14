@@ -1,138 +1,146 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#030303">
-  <meta name="description" content="Senandung: Self-Hosted Music Server dengan Mode Solo &amp; Live Room Multi-Device Audio Sync">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#060606" id="meta-theme-color">
+  <meta name="description" content="Senandung: Server Musik Self-Hosted dengan Mode Solo dan Live Room Multi-Perangkat">
   <title>Senandung Music</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318181b'/%3E%3Cpath d='M23.2 14.5C22.7 11.4 20.1 9 16.9 9C14.3 9 12.1 10.6 11.1 12.9C10.7 12.8 10.3 12.7 9.9 12.7C7.2 12.7 5 14.9 5 17.6C5 20.3 7.2 22.5 9.9 22.5H22.5C24.7 22.5 26.5 20.7 26.5 18.5C26.5 16.5 25.1 14.9 23.2 14.5Z' fill='%23ff0033'/%3E%3Cpath d='M14.2 13.5L19.6 16.7L14.2 19.9V13.5Z' fill='%23ffffff'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23ff4e43'/%3E%3Cpath fill='%23160504' d='M14.58 6.1A9.9 9.9 0 1 0 25.9 17.42A8 8 0 0 1 14.58 6.1Z'/%3E%3Ccircle cx='23.5' cy='8.3' r='2' fill='%23160504'/%3E%3C/svg%3E">
   <script>
-    if ('caches' in window) {
-      caches.keys().then(function(keys) {
-        keys.forEach(function(k) { caches.delete(k); });
-      });
-    }
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then(function(regs) {
-        regs.forEach(function(r) { r.unregister(); });
-      });
-    }
+    (function () {
+      try {
+        var t = localStorage.getItem('senandung_theme');
+        if (t === 'light' || t === 'dark') {
+          document.documentElement.setAttribute('data-theme', t);
+          var mc = document.getElementById('meta-theme-color');
+          if (mc) mc.setAttribute('content', t === 'light' ? '#fbf7f7' : '#060606');
+        }
+      } catch (_) {}
+      if ('caches' in window) {
+        caches.keys().then(function (keys) {
+          keys.forEach(function (k) { caches.delete(k); });
+        });
+      }
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          regs.forEach(function (r) { r.unregister(); });
+        });
+      }
+    })();
   </script>
-  <link rel="stylesheet" href="/style.css?v=3.3.0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    rel="preload"
+    as="style"
+    href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,600..900&family=Geist:wght@400..800&display=swap"
+    onload="this.onload=null;this.rel='stylesheet'"
+  >
+  <noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,600..900&family=Geist:wght@400..800&display=swap">
+  </noscript>
+  <link rel="stylesheet" href="/style.css?v=3.4.0">
 </head>
-<body class="desktop">
-  <!-- Top Header Bar -->
-  <header class="ytm-topbar" role="banner">
-    <div class="ytm-topbar-left">
+<body>
+  <a href="#main-content" class="ox-skip-link">Lewati ke konten utama</a>
+
+  <!-- Top App Bar -->
+  <header class="ox-topbar" role="banner">
+    <div class="ox-topbar-left">
       <button
         type="button"
         id="btn-sidebar-toggle"
-        class="ytm-icon-btn"
-        aria-label="Buka atau tutup menu navigasi kiri"
-        title="Menu Navigasi"
+        class="ox-icon-btn ox-sidebar-toggle"
+        aria-label="Ciutkan atau lebarkan panel navigasi"
+        aria-expanded="true"
+        aria-controls="app-sidebar"
+        title="Panel Navigasi"
       >
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M21 6H3V5h18v1zm0 5H3v1h18v-1zm0 6H3v1h18v-1z"/>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/>
         </svg>
       </button>
 
-      <a href="#beranda" class="ytm-brand" id="brand-home-link" aria-label="Senandung Music Beranda">
-        <span class="ytm-brand-emblem" aria-hidden="true">
-          <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect width="32" height="32" rx="8" fill="#18181b"/>
-            <path d="M23.2 14.5C22.7 11.4 20.1 9 16.9 9C14.3 9 12.1 10.6 11.1 12.9C10.7 12.8 10.3 12.7 9.9 12.7C7.2 12.7 5 14.9 5 17.6C5 20.3 7.2 22.5 9.9 22.5H22.5C24.7 22.5 26.5 20.7 26.5 18.5C26.5 16.5 25.1 14.9 23.2 14.5Z" fill="#ff0033"/>
-            <path d="M14.2 13.5L19.6 16.7L14.2 19.9V13.5Z" fill="#ffffff"/>
+      <a href="#beranda" class="ox-brand" id="brand-home-link" aria-label="Senandung Beranda">
+        <span class="ox-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20">
+            <path fill="currentColor" d="M10.94 4.58A7.5 7.5 0 1 0 19.42 13.06A6 6 0 0 1 10.94 4.58Z"/>
+            <circle cx="17.6" cy="6.2" r="1.45" fill="currentColor"/>
           </svg>
         </span>
-        <div class="ytm-brand-title-col">
-          <span class="ytm-brand-word">Senandung</span>
-          <span class="ytm-brand-remake-tag">v3.3.0</span>
-        </div>
+        <span class="ox-brand-text">
+          <span class="ox-brand-name">Senandung</span>
+          <span class="ox-brand-ver">v3.4.0</span>
+        </span>
       </a>
     </div>
 
-    <!-- Center Global Search Bar -->
-    <div class="ytm-topbar-center" id="topbar-search-container">
-      <form id="search-form" class="ytm-search-box" role="search">
-        <button type="submit" id="btn-search-submit" class="ytm-search-icon-btn" aria-label="Cari di YouTube dan Web Musik">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M20.87 20.17l-5.59-5.59C16.35 13.35 17 11.75 17 10c0-3.87-3.13-7-7-7s-7 3.13-7 7 3.13 7 7 7c1.75 0 3.35-.65 4.58-1.71l5.59 5.59.7-.71zM10 16c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6z"/>
+    <!-- Global Desktop Search Pill -->
+    <div class="ox-topbar-center" id="topbar-search-container">
+      <form id="search-form" class="ox-search-pill ox-topbar-search" role="search">
+        <button type="submit" id="btn-search-submit" class="ox-search-icon-btn" aria-label="Cari di YouTube dan pustaka">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
           </svg>
         </button>
-        <label for="search-input" class="visually-hidden">Cari di YouTube atau Web Musik</label>
+        <label for="search-input" class="visually-hidden">Cari lagu, album, artis, atau YouTube</label>
         <input
           type="search"
           id="search-input"
-          class="ytm-search-input"
-          placeholder="Eksplorasi lagu di YouTube &amp; web musik..."
+          class="ox-search-input"
+          placeholder="Cari lagu, album, artis, atau YouTube..."
           autocomplete="off"
         >
         <button
           type="button"
           id="btn-search-clear"
-          class="ytm-search-clear-btn hidden"
+          class="ox-search-clear-btn hidden"
           aria-label="Bersihkan pencarian"
         >
-          ✕
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.71 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.29-6.3z"/>
+          </svg>
         </button>
       </form>
     </div>
 
-    <!-- Right Utilities -->
-    <div class="ytm-topbar-right">
+    <!-- Topbar Right Utilities -->
+    <div class="ox-topbar-right">
       <button
         type="button"
         id="btn-sleep-timer"
-        class="ytm-icon-btn"
-        aria-label="Pengatur Waktu Tidur (Sleep Timer)"
+        class="ox-icon-btn ox-sleep-btn hidden"
+        aria-label="Pengatur waktu tidur"
         title="Sleep Timer: Mati"
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
         </svg>
-        <span class="sleep-badge hidden" id="sleep-timer-badge">OFF</span>
+        <span class="ox-sleep-pill hidden" id="sleep-timer-badge">OFF</span>
       </button>
 
-      <button
-        type="button"
-        id="btn-view-toggle"
-        class="ytm-icon-btn"
-        aria-label="Alihkan Mode Tampilan Desktop atau Ponsel"
-        title="Tampilan Desktop / Mobile"
-      >
-        <svg id="icon-view-desktop" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <rect x="2" y="3" width="20" height="14" rx="2"/>
-          <path d="M8 21h8M12 17v4"/>
-        </svg>
-        <svg id="icon-view-mobile" class="hidden" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <rect x="6" y="2" width="12" height="20" rx="2"/>
-          <circle cx="12" cy="18" r="1"/>
-        </svg>
-        <span class="visually-hidden" id="view-mode-label">Desktop</span>
-      </button>
-
-      <div class="ytm-cast-group">
+      <div class="ox-cast-group">
         <button
           type="button"
           id="btn-cast-room"
-          class="ytm-cast-room-btn"
-          aria-label="Masuk atau kelola Live Room"
+          class="ox-cast-btn"
+          aria-label="Pilih atau kelola Live Room"
           title="Pilih Live Room bersama"
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/>
           </svg>
-          <span class="cast-room-badge" id="topbar-room-badge">Mode Solo</span>
-          <span class="ws-live-indicator" id="ws-status-dot" aria-hidden="true"></span>
+          <span class="ox-cast-label" id="topbar-room-badge">Mode Solo</span>
+          <span class="ox-ws-dot" id="ws-status-dot" aria-hidden="true"></span>
         </button>
 
         <button
           type="button"
           id="btn-topbar-leave-room"
-          class="ytm-cast-leave-btn hidden"
+          class="ox-leave-pill hidden"
           aria-label="Keluar dari Live Room dan kembali ke Mode Solo"
-          title="Keluar dari Room (Kembali ke Mode Solo)"
+          title="Keluar dari Room"
         >
           Keluar
         </button>
@@ -141,223 +149,271 @@
       <button
         type="button"
         id="btn-admin-modal"
-        class="ytm-admin-btn"
+        class="ox-admin-btn"
         aria-label="Buka Pengaturan Admin"
-        title="Mode Admin (Buat/Hapus Room, Hapus Lagu &amp; Playlist)"
+        title="Mode Admin"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/>
         </svg>
-        <span id="admin-btn-label">Admin</span>
+        <span id="admin-btn-label" class="ox-admin-label">Admin</span>
       </button>
 
       <button
         type="button"
         id="btn-device-profile"
-        class="ytm-avatar-btn"
-        aria-label="Pilih Ikon Profil dan Ubah Nama Perangkat"
-        title="Pilih Ikon Avatar &amp; Nama Perangkat"
+        class="ox-avatar-btn"
+        aria-label="Profil dan nama perangkat"
+        title="Profil Perangkat"
       >
-        <span class="ytm-avatar-art" id="topbar-avatar-svg" aria-hidden="true"></span>
+        <span class="ox-avatar-art" id="topbar-avatar-svg" aria-hidden="true"></span>
       </button>
     </div>
   </header>
 
-  <div class="ytm-app-shell">
-    <!-- Left Navigation Sidebar -->
-    <aside class="ytm-sidebar" id="app-sidebar" aria-label="Navigasi Utama">
-      <nav class="ytm-nav-primary">
-        <button type="button" class="ytm-nav-item active" data-tab="beranda" id="nav-btn-beranda">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 4.33l7 6.12V20h-4v-6H9v6H5v-9.55l7-6.12M12 3L4 10v11h6v-6h4v6h6V10l-8-7z"/>
-          </svg>
-          <span>Beranda</span>
-        </button>
+  <div class="ox-shell">
+    <!-- Desktop Floating Rounded Sidebar -->
+    <aside class="ox-sidebar" id="app-sidebar" aria-label="Navigasi Utama">
+      <div class="ox-side-groups">
+        <div class="ox-side-group">
+          <div class="ox-side-cap">Navigasi</div>
+          <nav class="ox-nav-list" aria-label="Menu Layar">
+            <button type="button" class="ox-nav-item active" data-tab="beranda" id="nav-btn-beranda" aria-current="page">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+              </svg>
+              <span class="ox-nav-text">Beranda</span>
+            </button>
 
-        <button type="button" class="ytm-nav-item" data-tab="eksplorasi" id="nav-btn-eksplorasi">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-5.5-2.5l7.51-3.49L17.5 6.5 9.99 9.99 6.5 17.5zm5.5-6.6c.61 0 1.1.49 1.1 1.1s-.49 1.1-1.1 1.1-1.1-.49-1.1-1.1.49-1.1 1.1-1.1z"/>
-          </svg>
-          <span>Eksplorasi</span>
-        </button>
+            <button type="button" class="ox-nav-item" data-tab="eksplorasi" id="nav-btn-eksplorasi">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-5.5-2.5l7.51-3.49L17.5 6.5 9.99 9.99 6.5 17.5zm5.5-6.6c.61 0 1.1.49 1.1 1.1s-.49 1.1-1.1 1.1-1.1-.49-1.1-1.1.49-1.1 1.1-1.1z"/>
+              </svg>
+              <span class="ox-nav-text">Eksplorasi</span>
+            </button>
 
-        <button type="button" class="ytm-nav-item" data-tab="playlist" id="nav-btn-playlist">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/>
-          </svg>
-          <span>Playlist</span>
-        </button>
+            <button type="button" class="ox-nav-item" data-tab="playlist" id="nav-btn-playlist">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/>
+              </svg>
+              <span class="ox-nav-text">Playlist</span>
+            </button>
 
-        <button type="button" class="ytm-nav-item" data-tab="room" id="nav-btn-room">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/>
-          </svg>
-          <span>Room</span>
-        </button>
-      </nav>
+            <button type="button" class="ox-nav-item" data-tab="room" id="nav-btn-room">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/>
+              </svg>
+              <span class="ox-nav-text">Room</span>
+            </button>
 
-      <div class="ytm-sidebar-divider"></div>
+            <button type="button" class="ox-nav-item" data-tab="pengaturan" id="nav-btn-pengaturan">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54A.484.484 0 0 0 14 2h-4a.484.484 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h4c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 15.6 12 3.6 3.6 0 0 1 12 15.6z"/>
+              </svg>
+              <span class="ox-nav-text">Pengaturan</span>
+            </button>
+          </nav>
+        </div>
 
-      <div class="ytm-sidebar-playlists">
-        <button type="button" id="btn-new-custom-playlist" class="ytm-new-playlist-pill">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
-          </svg>
-          <span>Playlist Baru</span>
-        </button>
+        <div class="ox-side-group ox-side-actions">
+          <div class="ox-side-cap">Pustaka</div>
+          <button type="button" id="btn-new-custom-playlist" class="ox-new-pl-btn">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+            </svg>
+            <span class="ox-nav-text">Playlist Baru</span>
+          </button>
+        </div>
+      </div>
 
-        <div class="ytm-sidebar-list">
-          <div class="ytm-sidebar-pl-item">
-            <div class="ytm-pl-title">Mode: <strong id="active-room-label">Solo (Mandiri)</strong></div>
-            <div class="ytm-pl-sub"><span id="listener-count-badge">1</span> perangkat • <span id="ntp-offset-badge">Lokal</span></div>
-          </div>
-          <div class="ytm-sidebar-pl-item">
-            <div class="ytm-pl-title">Penyimpanan Musik</div>
-            <div class="ytm-pl-sub" id="storage-status-bar">Memuat penyimpanan...</div>
-          </div>
-          <div class="ytm-sidebar-pl-item">
-            <div class="ytm-pl-title" id="device-name-display">Memuat Device...</div>
-            <div class="ytm-pl-sub" id="server-version-badge">v3.3.0</div>
-          </div>
+      <div class="ox-side-foot" aria-label="Status Server dan Perangkat">
+        <div class="ox-side-stat">
+          <span class="ox-side-stat-title">Mode: <strong id="active-room-label">Solo (Mandiri)</strong></span>
+          <span class="ox-side-stat-sub"><span id="listener-count-badge">1</span> perangkat · <span id="ntp-offset-badge">Lokal</span></span>
+        </div>
+        <div class="ox-side-stat">
+          <span class="ox-side-stat-title">Penyimpanan Musik</span>
+          <span class="ox-side-stat-sub" id="storage-status-bar">Memuat penyimpanan...</span>
+        </div>
+        <div class="ox-side-stat">
+          <span class="ox-side-stat-title" id="device-name-display">Memuat perangkat...</span>
+          <span class="ox-side-stat-sub" id="server-version-badge">v3.4.0</span>
         </div>
       </div>
     </aside>
 
-    <!-- Main Scrollable Feed -->
-    <main class="ytm-main-feed" id="main-content">
+    <!-- Main Scrollable Content -->
+    <main class="ox-main" id="main-content" tabindex="-1">
       <h1 class="visually-hidden">Senandung Music Server</h1>
 
-      <div id="room-error-banner" class="ytm-banner ytm-banner-error hidden" role="alert">
+      <div id="room-error-banner" class="ox-banner ox-banner-error hidden" role="alert">
         <span id="room-error-text">Terjadi gangguan pemutaran.</span>
-        <button type="button" id="btn-retry-ws" class="ytm-pill-btn">Muat Ulang</button>
+        <button type="button" id="btn-retry-ws" class="ox-pill-btn ox-btn-sm">Muat Ulang</button>
       </div>
 
-      <div id="download-status-banner" class="ytm-banner ytm-banner-info hidden" role="status" aria-live="polite">
-        <span class="ytm-pulse-dot" aria-hidden="true"></span>
+      <div id="download-status-banner" class="ox-banner ox-banner-info hidden" role="status" aria-live="polite">
+        <span class="ox-status-dot" aria-hidden="true"></span>
         <span id="download-status-text">Mengunduh lagu ke penyimpanan musik...</span>
       </div>
 
       <!-- TAB 1: BERANDA -->
-      <div id="tab-view-beranda" class="ytm-tab-view">
-        <div class="ytm-chips-bar" role="tablist" aria-label="Kategori Beranda">
-          <button type="button" class="ytm-chip active" data-home-filter="all">Semua Kategori</button>
-          <button type="button" class="ytm-chip" data-home-filter="album">Album</button>
-          <button type="button" class="ytm-chip" data-home-filter="band">Grup Band</button>
-          <button type="button" class="ytm-chip" data-home-filter="history">History</button>
-          <button type="button" class="ytm-chip" data-home-filter="all-songs">Cari Satu-Satu Lagu</button>
+      <div id="tab-view-beranda" class="ox-tab-view">
+        <!-- Quick Pill Search (shown prominently on mobile & compact tablets) -->
+        <form id="home-mobile-search-form" class="ox-home-mobile-search" role="search">
+          <label for="home-mobile-search-input" class="visually-hidden">Cari lagu lokal atau YouTube</label>
+          <div class="ox-search-pill">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+            </svg>
+            <input
+              type="search"
+              id="home-mobile-search-input"
+              class="ox-search-input"
+              placeholder="Cari lagu, album, artis, atau YouTube..."
+              autocomplete="off"
+            >
+            <button
+              type="button"
+              id="btn-home-mobile-search-clear"
+              class="ox-search-clear-btn hidden"
+              aria-label="Bersihkan kata kunci"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.71 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.29-6.3z"/>
+              </svg>
+            </button>
+          </div>
+        </form>
+
+        <!-- Section 1: Album & Folder Shelf (Cover Cards) -->
+        <section id="home-sec-album" class="ox-shelf" aria-labelledby="heading-home-album">
+          <div class="ox-sec-head">
+            <div class="ox-sec-titles">
+              <h2 id="heading-home-album" class="ox-sec-title">Album &amp; Folder</h2>
+              <span class="ox-sec-sub">Koleksi album lokal di server</span>
+            </div>
+            <div class="ox-sec-controls">
+              <button type="button" class="ox-arrow-btn" data-scroll-target="home-album-carousel" data-dir="-1" aria-label="Geser Album ke kiri">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+              </button>
+              <button type="button" class="ox-arrow-btn" data-scroll-target="home-album-carousel" data-dir="1" aria-label="Geser Album ke kanan">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="ox-shelf-rail" id="home-album-carousel"></div>
+        </section>
+
+        <!-- Filter Chips Bar -->
+        <div class="ox-chips-wrap">
+          <div class="ox-chips-run" role="tablist" aria-label="Kategori Beranda">
+            <button type="button" role="tab" aria-selected="true" class="ox-chip active" data-home-filter="all">Semua</button>
+            <button type="button" role="tab" aria-selected="false" class="ox-chip" data-home-filter="album">Album</button>
+            <button type="button" role="tab" aria-selected="false" class="ox-chip" data-home-filter="band">Sorotan &amp; Band</button>
+            <button type="button" role="tab" aria-selected="false" class="ox-chip" data-home-filter="history">Riwayat</button>
+            <button type="button" role="tab" aria-selected="false" class="ox-chip" data-home-filter="all-songs">Semua Lagu</button>
+          </div>
         </div>
 
-        <section id="home-sec-album" class="ytm-shelf" aria-labelledby="heading-home-album">
-          <div class="ytm-shelf-header">
-            <div>
-              <span class="ytm-shelf-eyebrow">KOLEKSI ALBUM &amp; FOLDER</span>
-              <h2 id="heading-home-album" class="ytm-shelf-title">Album</h2>
+        <!-- Section 2: Sorotan Playlist & Grup Band (4:5 Poster Cards with Dark Scrim) -->
+        <section id="home-sec-band" class="ox-shelf" aria-labelledby="heading-home-band">
+          <div class="ox-sec-head">
+            <div class="ox-sec-titles">
+              <h2 id="heading-home-band" class="ox-sec-title">Sorotan &amp; Grup Band</h2>
+              <span class="ox-sec-sub">Playlist pilihan dan artis di pustaka</span>
             </div>
-            <div class="ytm-shelf-controls">
-              <button type="button" class="ytm-arrow-btn" data-scroll-target="home-album-carousel" data-dir="-1" aria-label="Geser Album ke kiri">‹</button>
-              <button type="button" class="ytm-arrow-btn" data-scroll-target="home-album-carousel" data-dir="1" aria-label="Geser Album ke kanan">›</button>
-            </div>
-          </div>
-          <div class="ytm-carousel-row" id="home-album-carousel"></div>
-        </section>
-
-        <section id="home-sec-band" class="ytm-shelf" aria-labelledby="heading-home-band">
-          <div class="ytm-shelf-header">
-            <div>
-              <span class="ytm-shelf-eyebrow">ARTIS &amp; GRUP MUSIK</span>
-              <h2 id="heading-home-band" class="ytm-shelf-title">Grup Band</h2>
-            </div>
-            <div class="ytm-shelf-controls">
-              <button type="button" id="btn-clear-band-filter" class="ytm-pill-btn hidden">Tampilkan Semua Band</button>
-              <button type="button" class="ytm-arrow-btn" data-scroll-target="home-band-carousel" data-dir="-1" aria-label="Geser Grup Band ke kiri">‹</button>
-              <button type="button" class="ytm-arrow-btn" data-scroll-target="home-band-carousel" data-dir="1" aria-label="Geser Grup Band ke kanan">›</button>
+            <div class="ox-sec-controls">
+              <button type="button" id="btn-clear-band-filter" class="ox-pill-btn ox-btn-sm hidden">Tampilkan Semua Band</button>
             </div>
           </div>
-          <div class="ytm-carousel-row" id="home-band-carousel"></div>
+          <div class="ox-cards-grid" id="home-band-carousel"></div>
         </section>
 
-        <section id="home-sec-history" class="ytm-shelf" aria-labelledby="heading-home-history">
-          <div class="ytm-shelf-header">
-            <div class="ytm-shelf-user-group">
-              <div class="ytm-shelf-avatar" id="shelf-user-avatar" aria-hidden="true"></div>
-              <div>
-                <span class="ytm-shelf-eyebrow" id="shelf-device-eyebrow">RIWAYAT PEMUTARAN</span>
-                <h2 id="heading-home-history" class="ytm-shelf-title">History</h2>
+        <!-- Section 3: Baru Diputar (52px Onyx Bare Rows) -->
+        <section id="home-sec-history" class="ox-shelf" aria-labelledby="heading-home-history">
+          <div class="ox-sec-head">
+            <div class="ox-sec-user">
+              <div class="ox-sec-avatar" id="shelf-user-avatar" aria-hidden="true"></div>
+              <div class="ox-sec-titles">
+                <h2 id="heading-home-history" class="ox-sec-title">Baru Diputar</h2>
+                <span class="ox-sec-sub" id="shelf-device-eyebrow">Riwayat pemutaran perangkat</span>
               </div>
             </div>
-            <div class="ytm-shelf-controls">
-              <button type="button" id="btn-clear-history" class="ytm-pill-btn">Bersihkan History</button>
-              <button type="button" class="ytm-arrow-btn" data-scroll-target="home-history-carousel" data-dir="-1" aria-label="Geser History ke kiri">‹</button>
-              <button type="button" class="ytm-arrow-btn" data-scroll-target="home-history-carousel" data-dir="1" aria-label="Geser History ke kanan">›</button>
+            <div class="ox-sec-controls">
+              <button type="button" id="btn-clear-history" class="ox-pill-btn ox-btn-sm">Bersihkan Riwayat</button>
             </div>
           </div>
-          <div id="history-empty-state" class="ytm-empty-card hidden">
-            <p class="ytm-empty-title">Belum Ada Riwayat Pemutaran</p>
-            <p class="ytm-empty-sub">Lagu yang Anda putar akan otomatis tercatat di bagian History ini.</p>
+          <div id="history-empty-state" class="ox-empty-card hidden">
+            <p class="ox-empty-title">Belum ada riwayat pemutaran</p>
+            <p class="ox-empty-sub">Lagu yang Anda putar akan muncul di daftar ini untuk diputar ulang dengan cepat.</p>
           </div>
-          <div class="ytm-carousel-row ytm-wide-cards" id="home-history-carousel"></div>
+          <div class="ox-list-rows" id="home-history-carousel"></div>
         </section>
 
-        <section id="home-sec-all-songs" class="ytm-shelf" aria-labelledby="heading-home-all-songs">
-          <div class="ytm-shelf-header ytm-shelf-header-wrap">
-            <div>
-              <span class="ytm-shelf-eyebrow">KOLEKSI MUSIK LOKAL • <span id="library-total-count">0 lagu</span></span>
-              <h2 id="heading-home-all-songs" class="ytm-shelf-title">Semua Lagu</h2>
+        <!-- Section 4: Semua Lagu (52px Onyx Rows + Local Filter) -->
+        <section id="home-sec-all-songs" class="ox-shelf" aria-labelledby="heading-home-all-songs">
+          <div class="ox-sec-head ox-sec-head-wrap">
+            <div class="ox-sec-titles">
+              <h2 id="heading-home-all-songs" class="ox-sec-title">Semua Lagu</h2>
+              <span class="ox-sec-sub">Koleksi musik lokal · <span id="library-total-count">0 lagu</span></span>
             </div>
 
-            <div class="ytm-local-search-bar">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M20.87 20.17l-5.59-5.59C16.35 13.35 17 11.75 17 10c0-3.87-3.13-7-7-7s-7 3.13-7 7 3.13 7 7 7c1.75 0 3.35-.65 4.58-1.71l5.59 5.59.7-.71zM10 16c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6z"/>
-              </svg>
-              <label for="local-song-filter-input" class="visually-hidden">Cari satu-satu lagu di koleksi</label>
-              <input
-                type="search"
-                id="local-song-filter-input"
-                class="ytm-local-filter-input"
-                placeholder="Cari satu-satu lagu, grup band, atau album..."
-                autocomplete="off"
-              >
-              <button type="button" id="btn-play-all-filtered" class="ytm-primary-btn ytm-btn-sm">
+            <div class="ox-local-toolbar">
+              <div class="ox-local-filter-box">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+                </svg>
+                <label for="local-song-filter-input" class="visually-hidden">Saring lagu di koleksi lokal</label>
+                <input
+                  type="search"
+                  id="local-song-filter-input"
+                  class="ox-local-filter-input"
+                  placeholder="Saring judul, artis, atau album..."
+                  autocomplete="off"
+                >
+              </div>
+              <button type="button" id="btn-play-all-filtered" class="ox-primary-btn ox-btn-sm">
                 Putar Semua
               </button>
-              <button type="button" id="btn-refresh-library" class="ytm-pill-btn ytm-btn-sm" title="Pindai ulang folder penyimpanan musik">
+              <button type="button" id="btn-refresh-library" class="ox-pill-btn ox-btn-sm" title="Pindai ulang folder musik">
                 Pindai Folder
               </button>
             </div>
           </div>
 
-          <div id="library-loading-state" class="ytm-banner ytm-banner-info hidden" role="status">
-            <span class="ytm-pulse-dot" aria-hidden="true"></span>
+          <div id="library-loading-state" class="ox-banner ox-banner-info hidden" role="status">
+            <span class="ox-status-dot" aria-hidden="true"></span>
             <span>Memindai koleksi lagu di penyimpanan...</span>
           </div>
 
-          <div id="library-error-state" class="ytm-banner ytm-banner-error hidden" role="alert">
+          <div id="library-error-state" class="ox-banner ox-banner-error hidden" role="alert">
             <span id="library-error-text">Gagal memuat daftar lagu dari server.</span>
           </div>
 
-          <div id="library-empty-state" class="ytm-empty-card hidden">
-            <p class="ytm-empty-title">Tidak Ada Lagu yang Cocok</p>
-            <p class="ytm-empty-sub">Coba kata kunci lain atau buka tab <strong>Eksplorasi</strong> untuk mengunduh lagu baru dari YouTube.</p>
+          <div id="library-empty-state" class="ox-empty-card hidden">
+            <p class="ox-empty-title">Tidak ada lagu ditemukan</p>
+            <p class="ox-empty-sub">Coba kata kunci lain atau buka tab Eksplorasi untuk mengunduh lagu baru ke server.</p>
           </div>
 
-          <div class="ytm-song-table" id="server-library-list" aria-label="Daftar Semua Lagu"></div>
+          <div class="ox-list-rows" id="server-library-list" aria-label="Daftar Semua Lagu"></div>
         </section>
       </div>
 
       <!-- TAB 2: EKSPLORASI -->
-      <div id="tab-view-eksplorasi" class="ytm-tab-view hidden">
-        <section class="ytm-shelf" aria-labelledby="heading-eksplorasi">
-          <div class="ytm-shelf-header ytm-shelf-header-wrap">
-            <div>
-              <span class="ytm-shelf-eyebrow">PENCARIAN ONLINE MULTI-SUMBER (YOUTUBE MUSIC, BAND &amp; LIVE)</span>
-              <h2 id="heading-eksplorasi" class="ytm-shelf-title">Eksplorasi Musik &amp; Unduh ke Server</h2>
+      <div id="tab-view-eksplorasi" class="ox-tab-view hidden">
+        <section class="ox-shelf" aria-labelledby="heading-eksplorasi">
+          <div class="ox-page-head">
+            <div class="ox-sec-titles">
+              <h2 id="heading-eksplorasi" class="ox-page-title">Eksplorasi</h2>
+              <span class="ox-sec-sub">Cari musik dari YouTube dan unduh langsung ke penyimpanan server</span>
             </div>
-            <div class="ytm-explore-dl-wrap">
+
+            <div class="ox-explore-dl-wrap">
               <button
                 type="button"
                 id="btn-explore-dl-queue"
-                class="ytm-dl-queue-btn"
-                aria-label="Lihat Antrian Unduhan"
+                class="ox-pill-btn ox-dl-queue-btn"
+                aria-label="Lihat antrian unduhan"
                 aria-expanded="false"
                 title="Antrian Unduhan Server"
               >
@@ -367,155 +423,413 @@
                   <line x1="12" y1="15" x2="12" y2="3"/>
                 </svg>
                 <span>Antrian</span>
-                <span id="explore-dl-badge" class="ytm-dl-badge hidden">0</span>
+                <span id="explore-dl-badge" class="ox-count-badge hidden">0</span>
               </button>
-              <div id="explore-dl-queue-panel" class="ytm-dl-queue-panel hidden" role="region" aria-label="Daftar Antrian Unduhan">
-                <div class="ytm-dl-queue-head">
+              <div id="explore-dl-queue-panel" class="ox-dl-queue-panel hidden" role="region" aria-label="Daftar Antrian Unduhan">
+                <div class="ox-dl-queue-head">
                   <strong>Antrian Unduhan Server</strong>
-                  <span id="explore-dl-summary" class="ytm-muted-sm">Tidak ada unduhan aktif</span>
+                  <span id="explore-dl-summary" class="ox-muted-sm">Tidak ada unduhan aktif</span>
                 </div>
-                <div id="explore-dl-list" class="ytm-dl-queue-list"></div>
+                <div id="explore-dl-list" class="ox-dl-queue-list"></div>
               </div>
             </div>
           </div>
 
-          <div class="ytm-chips-bar" role="tablist" aria-label="Sumber Pencarian Musik">
-            <button type="button" class="ytm-chip active" data-explore-source="ytm">YouTube Music</button>
-            <button type="button" class="ytm-chip" data-explore-source="official">Official Audio / MV</button>
-            <button type="button" class="ytm-chip" data-explore-source="lyrics">Lirik &amp; Karaoke</button>
-            <button type="button" class="ytm-chip" data-explore-source="live">Live Acoustic / Cover</button>
-            <button type="button" class="ytm-chip" data-explore-source="fullalbum">Full Album / Nonstop</button>
-          </div>
-
-          <form id="explore-inline-form" class="ytm-explore-search-hero">
-            <label for="explore-query-input" class="visually-hidden">Kata kunci pencarian musik</label>
-            <input
-              type="search"
-              id="explore-query-input"
-              class="ytm-text-field ytm-explore-input"
-              placeholder="Ketik judul lagu, nama artis, atau kata kunci pencarian..."
-            >
-            <button type="submit" class="ytm-primary-btn">
+          <form id="explore-inline-form" class="ox-explore-search-row">
+            <label for="explore-query-input" class="visually-hidden">Kata kunci pencarian musik YouTube</label>
+            <div class="ox-search-pill ox-explore-pill">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+              </svg>
+              <input
+                type="search"
+                id="explore-query-input"
+                class="ox-search-input"
+                placeholder="Ketik judul lagu, nama artis, atau album..."
+              >
+            </div>
+            <button type="submit" class="ox-primary-btn">
               Cari Lagu
             </button>
           </form>
 
-          <div id="search-loading-state" class="ytm-banner ytm-banner-info hidden" role="status">
-            <span class="ytm-pulse-dot" aria-hidden="true"></span>
+          <div class="ox-chips-wrap">
+            <div class="ox-chips-run" role="tablist" aria-label="Sumber Pencarian Musik">
+              <button type="button" class="ox-chip active" data-explore-source="ytm">YouTube Music</button>
+              <button type="button" class="ox-chip" data-explore-source="official">Audio Resmi / MV</button>
+              <button type="button" class="ox-chip" data-explore-source="lyrics">Lirik &amp; Karaoke</button>
+              <button type="button" class="ox-chip" data-explore-source="live">Live Akustik / Cover</button>
+              <button type="button" class="ox-chip" data-explore-source="fullalbum">Full Album / Nonstop</button>
+            </div>
+          </div>
+
+          <div id="search-loading-state" class="ox-banner ox-banner-info hidden" role="status">
+            <span class="ox-status-dot" aria-hidden="true"></span>
             <span>Mencari lagu di jaringan musik...</span>
           </div>
 
-          <div id="search-error-state" class="ytm-banner ytm-banner-error hidden" role="alert">
+          <div id="search-error-state" class="ox-banner ox-banner-error hidden" role="alert">
             <span id="search-error-text">Gagal memuat hasil pencarian.</span>
           </div>
 
-          <div id="search-empty-state" class="ytm-empty-card">
-            <p class="ytm-empty-title">Siap Menjelajahi Musik Baru</p>
-            <p class="ytm-empty-sub">Ketik judul lagu atau nama artis di atas. Lagu yang diunduh akan otomatis tersimpan permanen di folder musik server dan siap diputar kapan saja.</p>
+          <div id="search-empty-state" class="ox-empty-card">
+            <p class="ox-empty-title">Siap menjelajahi musik baru</p>
+            <p class="ox-empty-sub">Ketik judul lagu atau nama artis di atas. Lagu yang Anda unduh akan tersimpan di folder musik server dan siap diputar kapan saja.</p>
           </div>
 
-          <div class="ytm-media-grid" id="search-results-list" aria-label="Hasil Eksplorasi Musik"></div>
+          <div class="ox-media-grid" id="search-results-list" aria-label="Hasil Eksplorasi Musik"></div>
         </section>
       </div>
 
       <!-- TAB 3: PLAYLIST -->
-      <div id="tab-view-playlist" class="ytm-tab-view hidden">
-        <section class="ytm-shelf" aria-labelledby="heading-playlist-tab">
-          <div class="ytm-shelf-header ytm-shelf-header-wrap">
-            <div>
-              <span class="ytm-shelf-eyebrow">KOLEKSI PLAYLIST PRIBADI &amp; FAVORIT</span>
-              <h2 id="heading-playlist-tab" class="ytm-shelf-title">Playlist Saya</h2>
+      <div id="tab-view-playlist" class="ox-tab-view hidden">
+        <section class="ox-shelf" aria-labelledby="heading-playlist-tab">
+          <div class="ox-page-head">
+            <div class="ox-sec-titles">
+              <h2 id="heading-playlist-tab" class="ox-page-title">Playlist Saya</h2>
+              <span class="ox-sec-sub">Koleksi playlist kustom dan lagu favorit</span>
             </div>
-            <div class="ytm-shelf-controls">
-              <button type="button" id="btn-delete-active-playlist" class="ytm-danger-btn hidden">
+            <div class="ox-sec-controls">
+              <button type="button" id="btn-play-active-playlist" class="ox-primary-btn ox-btn-sm">
+                Putar Playlist
+              </button>
+              <button type="button" id="btn-create-playlist-main" class="ox-pill-btn ox-btn-sm">
+                Buat Playlist
+              </button>
+              <button type="button" id="btn-delete-active-playlist" class="ox-danger-btn ox-btn-sm hidden">
                 Hapus Playlist
               </button>
-              <button type="button" id="btn-create-playlist-main" class="ytm-primary-btn">
-                Buat Playlist Baru
-              </button>
             </div>
           </div>
 
-          <div class="ytm-chips-bar" id="custom-playlists-bar"></div>
-
-          <div id="custom-playlist-empty" class="ytm-empty-card hidden">
-            <p class="ytm-empty-title">Playlist Ini Masih Kosong</p>
-            <p class="ytm-empty-sub">Klik tombol <strong>+ Playlist</strong> pada lagu di Beranda untuk menambahkan ke playlist ini.</p>
+          <div class="ox-chips-wrap">
+            <div class="ox-chips-run" id="custom-playlists-bar"></div>
           </div>
 
-          <div class="ytm-song-table" id="custom-playlist-tracks"></div>
+          <div id="custom-playlist-empty" class="ox-empty-card hidden">
+            <p class="ox-empty-title">Playlist ini masih kosong</p>
+            <p class="ox-empty-sub">Tambahkan lagu dari Beranda melalui tombol aksi playlist atau ikon hati pada pemutar.</p>
+          </div>
+
+          <div class="ox-list-rows" id="custom-playlist-tracks"></div>
         </section>
       </div>
 
       <!-- TAB 4: ROOM -->
-      <div id="tab-view-room" class="ytm-tab-view hidden">
-        <section class="ytm-shelf" aria-labelledby="heading-room-tab">
-          <div class="ytm-room-hero-card">
-            <div class="ytm-room-hero-left">
-              <span class="ytm-shelf-eyebrow" id="room-tab-mode-eyebrow">STATUS SINKRONISASI</span>
-              <h2 id="heading-room-tab" class="ytm-shelf-title">Mode Solo (Pemutar Mandiri)</h2>
-              <p class="ytm-room-hero-desc" id="room-tab-mode-desc">
-                Anda sedang mendengarkan musik secara mandiri (Solo). Pilih Live Room dari daftar di bawah untuk mendengarkan lagu serentak bersama perangkat lain.
+      <div id="tab-view-room" class="ox-tab-view hidden">
+        <section class="ox-shelf" aria-labelledby="heading-room-tab">
+          <div class="ox-page-head">
+            <div class="ox-sec-titles">
+              <h2 class="ox-page-title">Live Room</h2>
+              <span class="ox-sec-sub">Dengarkan lagu serentak lintas perangkat di jaringan yang sama</span>
+            </div>
+          </div>
+
+          <div class="ox-status-card">
+            <div class="ox-status-copy">
+              <span class="ox-eyebrow" id="room-tab-mode-eyebrow">STATUS SINKRONISASI</span>
+              <h3 id="heading-room-tab" class="ox-status-title">Mode Solo (Pemutar Mandiri)</h3>
+              <p class="ox-status-desc" id="room-tab-mode-desc">
+                Anda sedang mendengarkan musik secara mandiri (Solo). Pilih Live Room dari daftar di bawah untuk mulai mendengarkan bersama perangkat lain.
               </p>
             </div>
 
-            <div class="ytm-room-hero-actions">
-              <button type="button" id="btn-room-tab-join" class="ytm-primary-btn">
+            <div class="ox-status-actions">
+              <button type="button" id="btn-room-tab-join" class="ox-primary-btn">
                 Pilih Live Room
               </button>
-              <button type="button" id="btn-room-tab-leave" class="ytm-danger-btn hidden">
-                Keluar Room (Kembali ke Solo)
+              <button type="button" id="btn-room-tab-leave" class="ox-danger-btn hidden">
+                Keluar Room (Mode Solo)
               </button>
             </div>
           </div>
 
-          <!-- Dynamic Room Directory -->
-          <div class="ytm-room-join-panel" id="room-tab-list-panel">
-            <div class="ytm-room-panel-head">
-              <h3 class="ytm-sub-heading">Daftar Live Room Tersedia</h3>
-              <button type="button" id="btn-refresh-rooms" class="ytm-pill-btn ytm-btn-sm">Segarkan Room</button>
+          <div class="ox-room-panel" id="room-tab-list-panel">
+            <div class="ox-sec-head">
+              <h3 class="ox-sec-title">Daftar Live Room Tersedia</h3>
+              <button type="button" id="btn-refresh-rooms" class="ox-pill-btn ox-btn-sm">Segarkan Room</button>
             </div>
-            <div id="room-list-status" class="ytm-muted-sm hidden" role="status">Memuat daftar room...</div>
-            <div id="room-tab-list" class="ytm-room-directory"></div>
+            <div id="room-list-status" class="ox-muted-sm hidden" role="status">Memuat daftar room...</div>
+            <div id="room-tab-list" class="ox-room-directory"></div>
 
-            <!-- Admin-only Create Room form -->
-            <form id="room-create-form" class="ytm-inline-room-form ytm-admin-room-create hidden">
+            <form id="room-create-form" class="ox-inline-room-form hidden">
               <label for="room-create-input" class="visually-hidden">Nama Live Room baru</label>
               <input
                 type="text"
                 id="room-create-input"
-                class="ytm-text-field"
+                class="ox-text-field"
                 placeholder="Nama room baru (Admin)..."
                 maxlength="32"
               >
-              <button type="submit" id="btn-room-create-submit" class="ytm-primary-btn">
+              <button type="submit" id="btn-room-create-submit" class="ox-primary-btn">
                 Buat Room
               </button>
             </form>
           </div>
 
-          <!-- Active Room Listeners & Synchronized Queue -->
-          <div class="ytm-listeners-strip">
-            <span class="ytm-listeners-label">Perangkat di Room (<span id="playlist-count-label">0 lagu</span>):</span>
-            <ul class="ytm-listener-chips" id="connected-users-list"></ul>
-            <button type="button" id="btn-room-add-music" class="ytm-pill-btn ytm-room-add-btn">Tambah Lagu</button>
+          <div class="ox-listeners-strip">
+            <div class="ox-listeners-meta">
+              <span class="ox-listeners-label">Perangkat di Room (<span id="playlist-count-label">0 lagu</span>)</span>
+              <ul class="ox-listener-chips" id="connected-users-list"></ul>
+            </div>
+            <button type="button" id="btn-room-add-music" class="ox-pill-btn ox-btn-sm">Tambah Lagu</button>
           </div>
 
-          <div id="playlist-empty-state" class="ytm-empty-card hidden">
-            <p class="ytm-empty-title">Antrean Live Room Masih Kosong</p>
-            <p class="ytm-empty-sub">Tambahkan lagu menggunakan tombol <strong>Tambah Lagu</strong> di atas atau tombol <strong>+ Room</strong> di Beranda.</p>
+          <div id="playlist-empty-state" class="ox-empty-card hidden">
+            <p class="ox-empty-title">Antrean Live Room masih kosong</p>
+            <p class="ox-empty-sub">Tambahkan lagu lewat tombol Tambah Lagu di atas atau dari koleksi di Beranda.</p>
           </div>
 
-          <div class="ytm-song-table" id="room-playlist-list" aria-label="Antrean Lagu Live Room"></div>
+          <div class="ox-list-rows" id="room-playlist-list" aria-label="Antrean Lagu Live Room"></div>
+        </section>
+      </div>
+
+      <!-- TAB 5: PENGATURAN -->
+      <div id="tab-view-pengaturan" class="ox-tab-view hidden">
+        <section class="ox-settings" aria-labelledby="heading-pengaturan">
+          <div class="ox-page-head">
+            <div class="ox-sec-titles">
+              <h2 id="heading-pengaturan" class="ox-page-title">Pengaturan</h2>
+              <span class="ox-sec-sub">Profil perangkat, tema tampilan, penyimpanan, dan kontrol Admin</span>
+            </div>
+          </div>
+
+          <!-- Device Identity Block -->
+          <div class="ox-settings-identity">
+            <div class="ox-settings-id-left">
+              <div class="ox-settings-avatar" id="settings-avatar-preview" aria-hidden="true"></div>
+              <div class="ox-settings-id-text">
+                <h3 class="ox-settings-id-name" id="settings-device-name">Memuat perangkat...</h3>
+                <p class="ox-settings-id-sub" id="settings-device-sub">Token perangkat lokal</p>
+              </div>
+            </div>
+            <button type="button" id="btn-settings-edit-profile" class="ox-pill-btn ox-btn-sm">
+              Ubah Profil
+            </button>
+          </div>
+
+          <!-- Connected Devices / Room Status -->
+          <div class="ox-settings-group">
+            <div class="ox-sec-head">
+              <div class="ox-sec-titles">
+                <h3 class="ox-settings-cap">Perangkat Terhubung</h3>
+                <span class="ox-sec-sub" id="settings-room-status-sub">Mode Solo (Mandiri)</span>
+              </div>
+              <button type="button" id="btn-settings-room-action" class="ox-pill-btn ox-btn-sm">
+                Pilih Live Room
+              </button>
+            </div>
+            <div class="ox-settings-panel">
+              <div class="ox-list-rows ox-list--line" id="settings-connected-devices"></div>
+            </div>
+          </div>
+
+          <!-- Group 1: Tampilan & Pemutaran -->
+          <div class="ox-settings-group">
+            <h3 class="ox-settings-cap">Tampilan &amp; Pemutaran</h3>
+            <div class="ox-settings-panel">
+              <button
+                type="button"
+                id="btn-theme-toggle"
+                class="ox-settings-row"
+                role="switch"
+                aria-checked="true"
+                aria-label="Alihkan Mode Gelap atau Mode Terang"
+              >
+                <span class="ox-settings-disc" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/>
+                  </svg>
+                </span>
+                <span class="ox-settings-text">
+                  <span class="ox-settings-label">Mode Gelap Onyx</span>
+                  <span class="ox-settings-desc">Ganti antara tampilan gelap #060606 dan terang #fbf7f7</span>
+                </span>
+                <span class="ox-settings-end">
+                  <span class="ox-settings-value" id="settings-theme-value">Mode Gelap</span>
+                  <span class="ox-switch ox-switch--on" id="theme-switch-visual" aria-hidden="true"></span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                id="btn-view-toggle"
+                class="ox-settings-row"
+                aria-label="Alihkan Mode Tampilan Otomatis, Desktop, atau Ponsel"
+              >
+                <span class="ox-settings-disc" aria-hidden="true">
+                  <svg id="icon-view-desktop" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="2" y="3" width="20" height="14" rx="2"/>
+                    <path d="M8 21h8M12 17v4"/>
+                  </svg>
+                  <svg id="icon-view-mobile" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="6" y="2" width="12" height="20" rx="2"/>
+                    <circle cx="12" cy="18" r="1"/>
+                  </svg>
+                </span>
+                <span class="ox-settings-text">
+                  <span class="ox-settings-label">Tata Letak Layar</span>
+                  <span class="ox-settings-desc">Siklus otomatis responsif, paksa desktop, atau paksa ponsel</span>
+                </span>
+                <span class="ox-settings-end">
+                  <span class="ox-settings-value" id="settings-view-value">Otomatis</span>
+                  <span class="visually-hidden" id="view-mode-label">Otomatis</span>
+                  <svg class="ox-settings-chev" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                id="btn-settings-sleep-timer"
+                class="ox-settings-row"
+                aria-label="Atur waktu tidur pemutar musik"
+              >
+                <span class="ox-settings-disc" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="13" r="8"/>
+                    <path d="M12 9v4l2 2"/>
+                    <path d="M5 3 2 6M22 6l-3-3"/>
+                  </svg>
+                </span>
+                <span class="ox-settings-text">
+                  <span class="ox-settings-label">Sleep Timer</span>
+                  <span class="ox-settings-desc">Hentikan pemutaran otomatis setelah durasi pilihan</span>
+                </span>
+                <span class="ox-settings-end">
+                  <span class="ox-settings-value" id="settings-sleep-value">Mati</span>
+                  <svg class="ox-settings-chev" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Group 2: Penyimpanan & Pustaka -->
+          <div class="ox-settings-group">
+            <h3 class="ox-settings-cap">Penyimpanan &amp; Pustaka</h3>
+            <div class="ox-settings-panel">
+              <div class="ox-settings-row ox-settings-row--static">
+                <span class="ox-settings-disc" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+                  </svg>
+                </span>
+                <span class="ox-settings-text">
+                  <span class="ox-settings-label">Folder Musik Server</span>
+                  <span class="ox-settings-desc ox-mono-path" id="settings-storage-path">Memuat jalur penyimpanan...</span>
+                </span>
+                <span class="ox-settings-end">
+                  <span class="ox-settings-value" id="settings-track-count">0 lagu</span>
+                </span>
+              </div>
+
+              <button
+                type="button"
+                id="btn-settings-rescan"
+                class="ox-settings-row"
+                aria-label="Pindai ulang folder musik di server"
+              >
+                <span class="ox-settings-disc" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>
+                  </svg>
+                </span>
+                <span class="ox-settings-text">
+                  <span class="ox-settings-label">Pindai Ulang Folder Musik</span>
+                  <span class="ox-settings-desc">Muat lagu baru yang baru disalin ke penyimpanan</span>
+                </span>
+                <span class="ox-settings-end">
+                  <span class="ox-settings-value">Segarkan</span>
+                  <svg class="ox-settings-chev" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                id="btn-settings-clear-history"
+                class="ox-settings-row ox-settings-row--danger"
+                aria-label="Bersihkan riwayat pemutaran di perangkat ini"
+              >
+                <span class="ox-settings-disc" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
+                  </svg>
+                </span>
+                <span class="ox-settings-text">
+                  <span class="ox-settings-label">Bersihkan Riwayat Pemutaran</span>
+                  <span class="ox-settings-desc">Hapus daftar Baru Diputar di peramban perangkat ini</span>
+                </span>
+                <span class="ox-settings-end">
+                  <span class="ox-settings-value" id="settings-history-count">0 lagu</span>
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Group 3: Keamanan Admin & Info Server -->
+          <div class="ox-settings-group">
+            <h3 class="ox-settings-cap">Keamanan Admin &amp; Info Server</h3>
+            <div class="ox-settings-panel">
+              <button
+                type="button"
+                id="btn-settings-admin"
+                class="ox-settings-row"
+                aria-label="Buka pengaturan dan akses Admin PIN"
+              >
+                <span class="ox-settings-disc" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/>
+                  </svg>
+                </span>
+                <span class="ox-settings-text">
+                  <span class="ox-settings-label">Mode Admin (PIN)</span>
+                  <span class="ox-settings-desc">Buat atau hapus Room, hapus lagu permanen, dan atur PIN</span>
+                </span>
+                <span class="ox-settings-end">
+                  <span class="ox-settings-value" id="settings-admin-value">Terkunci</span>
+                  <svg class="ox-settings-chev" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+                </span>
+              </button>
+
+              <div class="ox-settings-row ox-settings-row--static">
+                <span class="ox-settings-disc" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/>
+                  </svg>
+                </span>
+                <span class="ox-settings-text">
+                  <span class="ox-settings-label">Sinkronisasi WebSocket &amp; NTP</span>
+                  <span class="ox-settings-desc">Status koneksi waktu nyata ke server Senandung</span>
+                </span>
+                <span class="ox-settings-end">
+                  <span class="ox-settings-value" id="settings-sync-value">Menghubungkan...</span>
+                </span>
+              </div>
+
+              <div class="ox-settings-row ox-settings-row--static">
+                <span class="ox-settings-disc" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>
+                  </svg>
+                </span>
+                <span class="ox-settings-text">
+                  <span class="ox-settings-label">Versi &amp; Arsitektur Server</span>
+                  <span class="ox-settings-desc" id="settings-server-arch">Mendeteksi arsitektur server...</span>
+                </span>
+                <span class="ox-settings-end">
+                  <span class="ox-settings-value" id="settings-server-version">v3.4.0</span>
+                </span>
+              </div>
+            </div>
+          </div>
         </section>
       </div>
     </main>
   </div>
 
-  <!-- Persistent Bottom Player Bar -->
-  <footer class="ytm-player-bar" id="player-bar" role="contentinfo" aria-label="Kontrol Pemutar Musik">
+  <!-- Persistent Player Dock (Desktop 3-Zone Dock / Mobile Floating Glass Mini-Player) -->
+  <footer class="ox-player-bar" id="player-bar" role="contentinfo" aria-label="Kontrol Pemutar Musik">
     <div
-      class="ytm-progress-line"
+      class="ox-progress-line"
       id="progress-rail"
       role="slider"
       tabindex="0"
@@ -524,15 +838,15 @@
       aria-valuemax="100"
       aria-valuenow="0"
     >
-      <div class="ytm-progress-buffered" id="progress-buffered-bar"></div>
-      <div class="ytm-progress-played" id="progress-played-bar"></div>
+      <div class="ox-progress-buffered" id="progress-buffered-bar"></div>
+      <div class="ox-progress-played" id="progress-played-bar"></div>
     </div>
 
-    <div class="ytm-player-inner">
-      <!-- Zone 1: Now Playing Info (Clickable to open Focus Stage) + Like -->
-      <div class="ytm-player-info-zone">
+    <div class="ox-player-inner">
+      <!-- Zone 1: Artwork, Track Info, Favorite -->
+      <div class="ox-player-info-zone">
         <div
-          class="ytm-player-center"
+          class="ox-player-now"
           id="player-now-trigger"
           role="button"
           tabindex="0"
@@ -541,18 +855,18 @@
         >
           <img
             id="now-playing-artwork"
-            class="ytm-player-thumb"
-            src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' fill='%2318181b'/%3E%3Ccircle cx='40' cy='40' r='18' stroke='%23ff0033' stroke-width='3' fill='none'/%3E%3Ccircle cx='40' cy='40' r='5' fill='%23ffffff'/%3E%3C/svg%3E"
+            class="ox-player-thumb"
+            src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' rx='12' fill='%231b1918'/%3E%3Ccircle cx='40' cy='40' r='18' stroke='%23ff4e43' stroke-width='3' fill='none'/%3E%3Ccircle cx='40' cy='40' r='5' fill='%23faf7f7'/%3E%3C/svg%3E"
             alt="Sampul lagu aktif"
             width="48"
             height="48"
             fetchpriority="high"
           >
-          <div class="ytm-player-meta">
-            <div class="ytm-player-title" id="now-playing-title">Pilih lagu di Beranda untuk memutar</div>
-            <div class="ytm-player-artist">
+          <div class="ox-player-meta">
+            <div class="ox-player-title" id="now-playing-title">Pilih lagu di Beranda untuk memutar</div>
+            <div class="ox-player-artist">
               <span id="now-playing-artist">Mode Solo Aktif</span>
-              <span class="ytm-meta-sep">•</span>
+              <span class="ox-meta-sep" aria-hidden="true">·</span>
               <span id="buffer-percent-label">Buffer 0%</span>
             </div>
           </div>
@@ -561,20 +875,26 @@
         <button
           type="button"
           id="btn-like-current"
-          class="ytm-transport-btn ytm-like-btn"
+          class="ox-transport-btn ox-like-btn"
           aria-label="Simpan ke Playlist Favorit"
-          title="Suka / Simpan ke Playlist Favorit"
+          aria-pressed="false"
+          title="Simpan ke Favorit"
         >
-          ♡
+          <svg class="ox-heart-outline" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+          <svg class="ox-heart-filled hidden" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
         </button>
       </div>
 
-      <!-- Zone 2: Primary Transport & Modes -->
-      <div class="ytm-player-controls-zone">
+      <!-- Zone 2: Transport & Time -->
+      <div class="ox-player-controls-zone">
         <button
           type="button"
           id="btn-shuffle-toggle"
-          class="ytm-transport-btn ytm-sub-transport"
+          class="ox-transport-btn ox-sub-transport"
           aria-label="Acak Lagu (Shuffle)"
           aria-pressed="false"
           title="Acak: Mati"
@@ -582,13 +902,13 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/>
           </svg>
-          <span class="ytm-mode-dot" aria-hidden="true"></span>
+          <span class="ox-mode-dot" aria-hidden="true"></span>
         </button>
 
         <button
           type="button"
           id="btn-prev-track"
-          class="ytm-transport-btn"
+          class="ox-transport-btn"
           aria-label="Lagu Sebelumnya"
           title="Lagu Sebelumnya"
         >
@@ -600,13 +920,13 @@
         <button
           type="button"
           id="btn-play-toggle"
-          class="ytm-transport-btn ytm-play-btn"
+          class="ox-play-disc"
           aria-label="Putar atau Jeda"
         >
-          <svg id="icon-play" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <svg id="icon-play" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M8 5v14l11-7L8 5Z"/>
           </svg>
-          <svg id="icon-pause" class="hidden" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <svg id="icon-pause" class="hidden" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M6 5h4v14H6V5Zm8 0h4v14h-4V5Z"/>
           </svg>
           <span class="visually-hidden" id="btn-play-label">Putar</span>
@@ -615,7 +935,7 @@
         <button
           type="button"
           id="btn-next-track"
-          class="ytm-transport-btn"
+          class="ox-transport-btn"
           aria-label="Lagu Berikutnya"
           title="Lagu Berikutnya"
         >
@@ -627,7 +947,7 @@
         <button
           type="button"
           id="btn-repeat-toggle"
-          class="ytm-transport-btn ytm-sub-transport"
+          class="ox-transport-btn ox-sub-transport"
           aria-label="Mode Ulangi (Repeat)"
           aria-pressed="false"
           title="Ulang: Mati"
@@ -635,22 +955,22 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/>
           </svg>
-          <span class="ytm-repeat-one-badge" aria-hidden="true">1</span>
-          <span class="ytm-mode-dot" aria-hidden="true"></span>
+          <span class="ox-repeat-one-badge" aria-hidden="true">1</span>
+          <span class="ox-mode-dot" aria-hidden="true"></span>
         </button>
 
-        <span class="ytm-time-text">
+        <span class="ox-time-text">
           <span id="time-current">0:00</span> / <span id="time-duration">0:00</span>
         </span>
       </div>
 
-      <!-- Zone 3: Volume & Explicit Focus View Expand Button -->
-      <div class="ytm-player-util-zone">
-        <div class="ytm-volume-box">
+      <!-- Zone 3: Volume & Focus Expand -->
+      <div class="ox-player-util-zone">
+        <div class="ox-volume-box">
           <button
             type="button"
             id="btn-mute-toggle"
-            class="ytm-transport-btn"
+            class="ox-transport-btn"
             aria-label="Bisukan atau Nyalakan Suara"
             title="Suara Aktif"
           >
@@ -662,7 +982,7 @@
           <input
             type="range"
             id="volume-slider"
-            class="ytm-volume-slider"
+            class="ox-volume-slider"
             min="0"
             max="1"
             step="0.05"
@@ -674,58 +994,98 @@
         <button
           type="button"
           id="btn-open-focus-view"
-          class="ytm-focus-expand-btn"
+          class="ox-focus-expand-btn"
           aria-label="Buka Tampilan Fokus Sedang Diputar"
           title="Tampilan Fokus"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z"/>
           </svg>
-          <span class="ytm-focus-btn-label">Fokus</span>
+          <span class="ox-focus-btn-label">Fokus</span>
         </button>
       </div>
     </div>
   </footer>
 
+  <!-- Mobile Bottom Tab Dock (5 Tabs) -->
+  <nav class="ox-tabbar" id="mobile-tabbar" aria-label="Navigasi Bawah Ponsel">
+    <button type="button" class="ox-tabbar-item active" data-tab="beranda" aria-current="page">
+      <span class="ox-tabbar-ico" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+      </span>
+      <span class="ox-tabbar-label">Beranda</span>
+    </button>
+
+    <button type="button" class="ox-tabbar-item" data-tab="eksplorasi">
+      <span class="ox-tabbar-ico" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-5.5-2.5l7.51-3.49L17.5 6.5 9.99 9.99 6.5 17.5zm5.5-6.6c.61 0 1.1.49 1.1 1.1s-.49 1.1-1.1 1.1-1.1-.49-1.1-1.1.49-1.1 1.1-1.1z"/></svg>
+      </span>
+      <span class="ox-tabbar-label">Eksplorasi</span>
+    </button>
+
+    <button type="button" class="ox-tabbar-item" data-tab="playlist">
+      <span class="ox-tabbar-ico" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>
+      </span>
+      <span class="ox-tabbar-label">Playlist</span>
+    </button>
+
+    <button type="button" class="ox-tabbar-item" data-tab="room">
+      <span class="ox-tabbar-ico" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/></svg>
+      </span>
+      <span class="ox-tabbar-label">Room</span>
+    </button>
+
+    <button type="button" class="ox-tabbar-item" data-tab="pengaturan">
+      <span class="ox-tabbar-ico" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54A.484.484 0 0 0 14 2h-4a.484.484 0 0 0-.48.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h4c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 15.6 12 3.6 3.6 0 0 1 12 15.6z"/></svg>
+      </span>
+      <span class="ox-tabbar-label">Pengaturan</span>
+    </button>
+  </nav>
+
   <!-- Modal 1: Device Profile & Avatar -->
   <div
     id="device-modal-backdrop"
-    class="ytm-modal-backdrop hidden"
+    class="ox-modal-backdrop hidden"
     role="dialog"
     aria-modal="true"
     aria-labelledby="device-modal-title"
   >
-    <div class="ytm-modal-card ytm-modal-wide">
-      <div class="ytm-modal-header">
-        <h2 id="device-modal-title" class="ytm-modal-title">Pilih Karakter Avatar &amp; Nama Perangkat</h2>
-        <button type="button" id="btn-close-modal" class="ytm-icon-btn" aria-label="Tutup dialog">✕</button>
+    <div class="ox-modal-card ox-modal-wide">
+      <div class="ox-modal-header">
+        <h2 id="device-modal-title" class="ox-modal-title">Karakter Avatar &amp; Nama Perangkat</h2>
+        <button type="button" id="btn-close-modal" class="ox-icon-btn" aria-label="Tutup dialog profil">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.71 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.29-6.3z"/></svg>
+        </button>
       </div>
 
-      <div class="ytm-avatar-picker-row">
-        <div class="ytm-avatar-preview-large" id="modal-avatar-preview"></div>
-        <div class="ytm-avatar-picker-meta">
-          <div class="ytm-token-badge" id="device-token-badge">Token: -</div>
-          <p class="ytm-modal-desc">Klik salah satu karakter di bawah untuk memilih avatar Anda. Tersimpan otomatis sesuai token perangkat.</p>
+      <div class="ox-avatar-picker-row">
+        <div class="ox-avatar-preview-large" id="modal-avatar-preview"></div>
+        <div class="ox-avatar-picker-meta">
+          <div class="ox-token-badge" id="device-token-badge">Token: -</div>
+          <p class="ox-modal-desc">Pilih salah satu karakter di bawah. Perubahan tersimpan otomatis sesuai token perangkat.</p>
         </div>
       </div>
 
-      <div class="ytm-avatar-selection-grid" id="avatar-selection-grid" role="radiogroup" aria-label="Pilihan Karakter Avatar"></div>
+      <div class="ox-avatar-selection-grid" id="avatar-selection-grid" role="radiogroup" aria-label="Pilihan Karakter Avatar"></div>
 
-      <form id="device-name-form" class="ytm-modal-form">
-        <label for="device-name-input" class="ytm-field-label">Nama Perangkat (Auto-Save)</label>
+      <form id="device-name-form" class="ox-modal-form">
+        <label for="device-name-input" class="ox-field-label">Nama Perangkat (Auto-Save)</label>
         <input
           type="text"
           id="device-name-input"
-          class="ytm-text-field"
+          class="ox-text-field"
           maxlength="36"
           required
         >
-        <span class="ytm-autosave-hint" id="device-autosave-status">Tersimpan otomatis sesuai token</span>
-        <div class="ytm-modal-actions">
-          <button type="button" id="btn-reset-device-name" class="ytm-pill-btn">
+        <span class="ox-autosave-hint" id="device-autosave-status">Tersimpan otomatis sesuai token</span>
+        <div class="ox-modal-actions">
+          <button type="button" id="btn-reset-device-name" class="ox-pill-btn">
             Reset Nama Default
           </button>
-          <button type="submit" class="ytm-primary-btn">
+          <button type="submit" class="ox-primary-btn">
             Simpan &amp; Tutup
           </button>
         </div>
@@ -736,143 +1096,155 @@
   <!-- Modal 2: Cast / Pilih Live Room -->
   <div
     id="room-modal-backdrop"
-    class="ytm-modal-backdrop hidden"
+    class="ox-modal-backdrop hidden"
     role="dialog"
     aria-modal="true"
     aria-labelledby="room-modal-title"
   >
-    <div class="ytm-modal-card">
-      <div class="ytm-modal-header">
-        <h2 id="room-modal-title" class="ytm-modal-title">Pilih Live Room Multi-Perangkat</h2>
-        <button type="button" id="btn-close-room-modal" class="ytm-icon-btn" aria-label="Tutup dialog">✕</button>
+    <div class="ox-modal-card">
+      <div class="ox-modal-header">
+        <h2 id="room-modal-title" class="ox-modal-title">Pilih Live Room Multi-Perangkat</h2>
+        <button type="button" id="btn-close-room-modal" class="ox-icon-btn" aria-label="Tutup dialog Room">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.71 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.29-6.3z"/></svg>
+        </button>
       </div>
-      <p class="ytm-modal-desc">
-        Pilih Room yang tersedia untuk mendengarkan lagu serentak bersama perangkat lain. Pembuatan atau penghapusan Room dilakukan melalui Mode Admin di Tab Room.
+      <p class="ox-modal-desc">
+        Pilih Room yang tersedia untuk mendengarkan lagu serentak bersama perangkat lain. Pembuatan atau penghapusan Room dilakukan melalui Mode Admin di tab Room.
       </p>
 
-      <div id="room-modal-list" class="ytm-room-modal-list"></div>
+      <div id="room-modal-list" class="ox-room-modal-list"></div>
 
-      <div class="ytm-modal-actions">
-        <button type="button" id="btn-modal-leave-room" class="ytm-danger-btn hidden">
+      <div class="ox-modal-actions">
+        <button type="button" id="btn-modal-leave-room" class="ox-danger-btn hidden">
           Keluar Room (Mode Solo)
         </button>
-        <button type="button" id="btn-modal-goto-room-tab" class="ytm-pill-btn">
+        <button type="button" id="btn-modal-goto-room-tab" class="ox-pill-btn">
           Kelola di Tab Room
         </button>
       </div>
     </div>
   </div>
 
-  <!-- Modal 3: Full-Screen Cinematic Now Playing Focus Stage -->
-  <div id="now-playing-modal" class="ytm-modal-backdrop ytm-np-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="np-modal-title">
-    <div class="ytm-np-stage">
-      <div class="ytm-np-topbar">
-        <button type="button" id="btn-close-np-modal" class="ytm-np-close-btn" aria-label="Tutup Tampilan Fokus">
+  <!-- Modal 3: Full-Screen Immersive Now Playing Stage -->
+  <div id="now-playing-modal" class="ox-modal-backdrop ox-np-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="np-modal-title">
+    <div class="ox-np-stage">
+      <div class="ox-np-topbar">
+        <button type="button" id="btn-close-np-modal" class="ox-np-close-btn" aria-label="Tutup Tampilan Fokus">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/>
           </svg>
           <span>Tutup</span>
         </button>
 
-        <span class="ytm-np-mode-pill" id="np-modal-mode">Mode Solo</span>
+        <span class="ox-np-mode-pill" id="np-modal-mode">Mode Solo</span>
 
-        <div class="ytm-np-top-actions">
-          <button type="button" id="btn-np-like" class="ytm-icon-btn ytm-like-btn" aria-label="Simpan ke Playlist Favorit" title="Simpan ke Favorit">
-            ♡
+        <div class="ox-np-top-actions">
+          <button type="button" id="btn-np-cast" class="ox-icon-btn" aria-label="Pilih Live Room dari pemutar" title="Pilih Live Room">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/>
+            </svg>
           </button>
-          <div class="ytm-np-vol-wrap">
-            <button type="button" id="btn-np-mute" class="ytm-icon-btn" aria-label="Bisukan atau Nyalakan Suara" title="Suara Aktif">
+
+          <button type="button" id="btn-np-like" class="ox-icon-btn ox-like-btn" aria-label="Simpan ke Playlist Favorit" aria-pressed="false" title="Simpan ke Favorit">
+            <svg class="ox-heart-outline" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+            </svg>
+            <svg class="ox-heart-filled hidden" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+            </svg>
+          </button>
+
+          <div class="ox-np-vol-wrap">
+            <button type="button" id="btn-np-mute" class="ox-icon-btn" aria-label="Bisukan atau Nyalakan Suara" title="Suara Aktif">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/>
               </svg>
             </button>
             <label for="np-volume-slider" class="visually-hidden">Volume pemutar fokus</label>
-            <input type="range" id="np-volume-slider" class="ytm-volume-slider" min="0" max="1" step="0.05" value="0.95" aria-label="Volume Audio Fokus">
+            <input type="range" id="np-volume-slider" class="ox-volume-slider" min="0" max="1" step="0.05" value="0.95" aria-label="Volume Audio Fokus">
           </div>
         </div>
       </div>
 
-      <div class="ytm-np-stage-grid">
-        <!-- Left Stage: Cover Artwork, Track Info, Seek & Transport -->
-        <section class="ytm-np-main-col" aria-label="Layar Fokus Musik">
-          <div class="ytm-np-art-frame">
+      <div class="ox-np-stage-grid">
+        <section class="ox-np-main-col" aria-label="Layar Fokus Musik">
+          <div class="ox-np-art-stage">
             <img
               id="np-modal-art"
-              class="ytm-np-art"
-              width="380"
-              height="380"
-              src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='380' height='380' viewBox='0 0 380 380'%3E%3Crect width='380' height='380' fill='%2318181b'/%3E%3Ccircle cx='190' cy='190' r='82' stroke='%23ff0033' stroke-width='6' fill='none'/%3E%3Ccircle cx='190' cy='190' r='22' fill='%23ffffff'/%3E%3C/svg%3E"
+              class="ox-np-art"
+              width="360"
+              height="360"
+              src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' viewBox='0 0 360 360'%3E%3Crect width='360' height='360' rx='24' fill='%231b1918'/%3E%3Ccircle cx='180' cy='180' r='78' stroke='%23ff4e43' stroke-width='6' fill='none'/%3E%3Ccircle cx='180' cy='180' r='22' fill='%23faf7f7'/%3E%3C/svg%3E"
               alt="Sampul lagu sedang diputar"
             >
           </div>
 
-          <div class="ytm-np-info">
-            <h2 id="np-modal-title" class="ytm-np-title">Pilih lagu di Beranda</h2>
-            <p id="np-modal-artist" class="ytm-np-artist">Mode Solo Aktif</p>
-            <div id="np-mode-status-text" class="ytm-np-mode-status">Pemutaran Berurutan</div>
+          <div class="ox-np-info">
+            <h2 id="np-modal-title" class="ox-np-title">Pilih lagu di Beranda</h2>
+            <p id="np-modal-artist" class="ox-np-artist">Mode Solo Aktif</p>
+            <div id="np-mode-status-text" class="ox-np-mode-status">Pemutaran Berurutan</div>
           </div>
 
-          <div class="ytm-np-progress-wrap">
+          <div class="ox-np-progress-wrap">
             <label for="np-modal-seek" class="visually-hidden">Posisi lagu</label>
-            <input type="range" id="np-modal-seek" class="ytm-np-seek" min="0" max="100" value="0" aria-label="Posisi Lagu">
-            <div class="ytm-np-times">
+            <input type="range" id="np-modal-seek" class="ox-np-seek" min="0" max="100" value="0" aria-label="Posisi Lagu">
+            <div class="ox-np-times">
               <span id="np-modal-time-cur">0:00</span>
               <span id="np-modal-time-dur">0:00</span>
             </div>
           </div>
 
-          <div class="ytm-np-controls">
-            <button type="button" id="btn-np-shuffle" class="ytm-icon-btn ytm-np-mode-btn" aria-label="Acak Lagu (Shuffle)" aria-pressed="false" title="Acak: Mati">
+          <div class="ox-np-controls">
+            <button type="button" id="btn-np-shuffle" class="ox-icon-btn ox-np-mode-btn" aria-label="Acak Lagu (Shuffle)" aria-pressed="false" title="Acak: Mati">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/>
               </svg>
-              <span class="ytm-mode-dot" aria-hidden="true"></span>
+              <span class="ox-mode-dot" aria-hidden="true"></span>
             </button>
-            <button type="button" id="btn-np-prev" class="ytm-icon-btn" aria-label="Sebelumnya" title="Sebelumnya">
+            <button type="button" id="btn-np-prev" class="ox-icon-btn" aria-label="Sebelumnya" title="Sebelumnya">
               <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
               </svg>
             </button>
-            <button type="button" id="btn-np-play" class="ytm-np-play-btn" aria-label="Putar atau Jeda">
-              <svg id="np-icon-play" width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <button type="button" id="btn-np-play" class="ox-np-play-btn" aria-label="Putar atau Jeda">
+              <svg id="np-icon-play" width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M8 5v14l11-7z"/>
               </svg>
-              <svg id="np-icon-pause" class="hidden" width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <svg id="np-icon-pause" class="hidden" width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
               </svg>
             </button>
-            <button type="button" id="btn-np-next" class="ytm-icon-btn" aria-label="Berikutnya" title="Berikutnya">
+            <button type="button" id="btn-np-next" class="ox-icon-btn" aria-label="Berikutnya" title="Berikutnya">
               <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
               </svg>
             </button>
-            <button type="button" id="btn-np-repeat" class="ytm-icon-btn ytm-np-mode-btn" aria-label="Mode Ulangi (Repeat)" aria-pressed="false" title="Ulang: Mati">
+            <button type="button" id="btn-np-repeat" class="ox-icon-btn ox-np-mode-btn" aria-label="Mode Ulangi (Repeat)" aria-pressed="false" title="Ulang: Mati">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/>
               </svg>
-              <span class="ytm-repeat-one-badge" aria-hidden="true">1</span>
-              <span class="ytm-mode-dot" aria-hidden="true"></span>
+              <span class="ox-repeat-one-badge" aria-hidden="true">1</span>
+              <span class="ox-mode-dot" aria-hidden="true"></span>
             </button>
           </div>
         </section>
 
-        <!-- Right Companion Panel: Active Queue & Info/Lyrics Tabs -->
-        <aside class="ytm-np-side-col" aria-label="Antrean dan Info Lagu">
-          <div class="ytm-np-panel-tabs" role="tablist">
+        <aside class="ox-np-side-col" aria-label="Antrean dan Info Lagu">
+          <div class="ox-np-panel-tabs" role="tablist">
             <button
               type="button"
               id="btn-np-tab-queue"
-              class="ytm-np-tab-btn active"
+              class="ox-np-tab-btn active"
               role="tab"
               aria-selected="true"
               aria-controls="np-panel-queue"
             >
-              Antrean <span id="np-queue-count" class="ytm-np-tab-count">0</span>
+              Antrean <span id="np-queue-count" class="ox-np-tab-count">0</span>
             </button>
             <button
               type="button"
               id="btn-np-lyrics-toggle"
-              class="ytm-np-tab-btn"
+              class="ox-np-tab-btn"
               role="tab"
               aria-selected="false"
               aria-controls="np-modal-details-panel"
@@ -881,13 +1253,13 @@
             </button>
           </div>
 
-          <div id="np-panel-queue" class="ytm-np-panel" role="tabpanel" aria-labelledby="btn-np-tab-queue">
-            <div id="np-queue-list" class="ytm-np-queue-list"></div>
+          <div id="np-panel-queue" class="ox-np-panel" role="tabpanel" aria-labelledby="btn-np-tab-queue">
+            <div id="np-queue-list" class="ox-np-queue-list"></div>
           </div>
 
-          <div id="np-modal-details-panel" class="ytm-np-panel ytm-np-details hidden" role="tabpanel" aria-labelledby="btn-np-lyrics-toggle">
-            <div class="ytm-np-detail-grid" id="np-modal-meta"></div>
-            <div class="ytm-np-lyrics-box" id="np-modal-lyrics">Pilih lagu untuk melihat detail dan lirik.</div>
+          <div id="np-modal-details-panel" class="ox-np-panel ox-np-details hidden" role="tabpanel" aria-labelledby="btn-np-lyrics-toggle">
+            <div class="ox-np-detail-grid" id="np-modal-meta"></div>
+            <div class="ox-np-lyrics-box" id="np-modal-lyrics">Pilih lagu untuk melihat detail dan lirik.</div>
           </div>
         </aside>
       </div>
@@ -895,142 +1267,172 @@
   </div>
 
   <!-- Modal 4: Tambah Lagu ke Room -->
-  <div id="room-add-music-modal" class="ytm-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="room-add-music-title">
-    <div class="ytm-modal-card">
-      <div class="ytm-modal-header">
-        <h2 id="room-add-music-title" class="ytm-modal-title">Tambah Lagu ke Room</h2>
-        <button type="button" id="btn-close-room-add-music" class="ytm-icon-btn" aria-label="Tutup">&times;</button>
+  <div id="room-add-music-modal" class="ox-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="room-add-music-title">
+    <div class="ox-modal-card">
+      <div class="ox-modal-header">
+        <h2 id="room-add-music-title" class="ox-modal-title">Tambah Lagu ke Room</h2>
+        <button type="button" id="btn-close-room-add-music" class="ox-icon-btn" aria-label="Tutup dialog tambah lagu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.71 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.29-6.3z"/></svg>
+        </button>
       </div>
-      <div class="ytm-modal-search-row">
+      <div class="ox-modal-search-row">
         <label for="room-add-music-search" class="visually-hidden">Cari lagu di Koleksi Lokal</label>
-        <input type="search" id="room-add-music-search" class="ytm-text-field" placeholder="Cari lagu di Koleksi Lokal..." autocomplete="off">
+        <input type="search" id="room-add-music-search" class="ox-text-field" placeholder="Cari lagu di Koleksi Lokal..." autocomplete="off">
       </div>
-      <div id="room-add-music-list" class="ytm-room-add-list"></div>
+      <div id="room-add-music-list" class="ox-room-add-list"></div>
     </div>
   </div>
 
   <!-- Modal 5: Admin PIN & Security Question Recovery -->
   <div
     id="admin-modal-backdrop"
-    class="ytm-modal-backdrop hidden"
+    class="ox-modal-backdrop hidden"
     role="dialog"
     aria-modal="true"
     aria-labelledby="admin-modal-title"
   >
-    <div class="ytm-modal-card ytm-modal-wide">
-      <div class="ytm-modal-header">
-        <h2 id="admin-modal-title" class="ytm-modal-title">Pengaturan &amp; Akses Admin</h2>
-        <button type="button" id="btn-close-admin-modal" class="ytm-icon-btn" aria-label="Tutup dialog Admin">✕</button>
+    <div class="ox-modal-card ox-modal-wide">
+      <div class="ox-modal-header">
+        <h2 id="admin-modal-title" class="ox-modal-title">Pengaturan &amp; Akses Admin</h2>
+        <button type="button" id="btn-close-admin-modal" class="ox-icon-btn" aria-label="Tutup dialog Admin">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.71 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.29-6.3z"/></svg>
+        </button>
       </div>
 
-      <div id="admin-modal-feedback" class="ytm-banner ytm-banner-error hidden" role="alert"></div>
+      <div id="admin-modal-feedback" class="ox-banner ox-banner-error hidden" role="alert"></div>
 
-      <!-- View 1: First-time Setup -->
       <div id="admin-view-setup" class="hidden">
-        <p class="ytm-modal-desc">
+        <p class="ox-modal-desc">
           Buat Admin PIN pertama kali untuk membuat atau menghapus Room, menghapus lagu secara permanen, dan menghapus playlist. Pemutaran musik sehari-hari tetap bebas tanpa PIN.
         </p>
-        <form id="admin-setup-form" class="ytm-modal-form">
-          <label for="admin-setup-pin" class="ytm-field-label">Admin PIN Baru (4 hingga 32 karakter)</label>
-          <input type="password" id="admin-setup-pin" class="ytm-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
+        <form id="admin-setup-form" class="ox-modal-form">
+          <label for="admin-setup-pin" class="ox-field-label">Admin PIN Baru (4 hingga 32 karakter)</label>
+          <input type="password" id="admin-setup-pin" class="ox-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
 
-          <label for="admin-setup-confirm" class="ytm-field-label">Konfirmasi Admin PIN</label>
-          <input type="password" id="admin-setup-confirm" class="ytm-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
+          <label for="admin-setup-confirm" class="ox-field-label">Konfirmasi Admin PIN</label>
+          <input type="password" id="admin-setup-confirm" class="ox-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
 
-          <label for="admin-setup-question" class="ytm-field-label">Pertanyaan Keamanan (untuk Lupa PIN)</label>
-          <select id="admin-setup-question" class="ytm-text-field" required></select>
+          <label for="admin-setup-question" class="ox-field-label">Pertanyaan Keamanan (untuk Lupa PIN)</label>
+          <select id="admin-setup-question" class="ox-text-field" required></select>
 
-          <label for="admin-setup-answer" class="ytm-field-label">Jawaban Keamanan</label>
-          <input type="text" id="admin-setup-answer" class="ytm-text-field" minlength="2" maxlength="120" required placeholder="Ketik jawaban yang mudah Anda ingat...">
+          <label for="admin-setup-answer" class="ox-field-label">Jawaban Keamanan</label>
+          <input type="text" id="admin-setup-answer" class="ox-text-field" minlength="2" maxlength="120" required placeholder="Ketik jawaban yang mudah Anda ingat...">
 
-          <div class="ytm-modal-actions">
-            <button type="submit" class="ytm-primary-btn">Simpan Admin PIN</button>
+          <div class="ox-modal-actions">
+            <button type="submit" class="ox-primary-btn">Simpan Admin PIN</button>
           </div>
         </form>
       </div>
 
-      <!-- View 2: Unlock Admin -->
       <div id="admin-view-unlock" class="hidden">
-        <p class="ytm-modal-desc">
+        <p class="ox-modal-desc">
           Masukkan Admin PIN untuk membuka fitur buat/hapus Room, hapus lagu permanen, hapus playlist, dan ubah PIN Admin.
         </p>
-        <form id="admin-unlock-form" class="ytm-modal-form">
-          <label for="admin-unlock-pin" class="ytm-field-label">Admin PIN</label>
-          <input type="password" id="admin-unlock-pin" class="ytm-text-field" maxlength="32" required placeholder="Masukkan Admin PIN..." autocomplete="current-password">
-          <div class="ytm-modal-actions">
-            <button type="button" id="btn-admin-forgot" class="ytm-pill-btn">Lupa Admin PIN?</button>
-            <button type="submit" class="ytm-primary-btn">Buka Mode Admin</button>
+        <form id="admin-unlock-form" class="ox-modal-form">
+          <label for="admin-unlock-pin" class="ox-field-label">Admin PIN</label>
+          <input type="password" id="admin-unlock-pin" class="ox-text-field" maxlength="32" required placeholder="Masukkan Admin PIN..." autocomplete="current-password">
+          <div class="ox-modal-actions">
+            <button type="button" id="btn-admin-forgot" class="ox-pill-btn">Lupa Admin PIN?</button>
+            <button type="submit" class="ox-primary-btn">Buka Mode Admin</button>
           </div>
         </form>
       </div>
 
-      <!-- View 3: Forgot PIN (Security Question Reset) -->
       <div id="admin-view-forgot" class="hidden">
-        <p class="ytm-modal-desc">
+        <p class="ox-modal-desc">
           Jawab pertanyaan keamanan yang telah Anda pilih sebelumnya untuk menyetel Admin PIN baru.
         </p>
-        <div class="ytm-security-q-box">
-          <span class="ytm-field-label">Pertanyaan Keamanan</span>
-          <p id="admin-forgot-question-text" class="ytm-security-q-text">-</p>
+        <div class="ox-security-q-box">
+          <span class="ox-field-label">Pertanyaan Keamanan</span>
+          <p id="admin-forgot-question-text" class="ox-security-q-text">-</p>
         </div>
-        <form id="admin-forgot-form" class="ytm-modal-form">
-          <label for="admin-forgot-answer" class="ytm-field-label">Jawaban Keamanan</label>
-          <input type="text" id="admin-forgot-answer" class="ytm-text-field" minlength="2" maxlength="120" required placeholder="Ketik jawaban Anda...">
+        <form id="admin-forgot-form" class="ox-modal-form">
+          <label for="admin-forgot-answer" class="ox-field-label">Jawaban Keamanan</label>
+          <input type="text" id="admin-forgot-answer" class="ox-text-field" minlength="2" maxlength="120" required placeholder="Ketik jawaban Anda...">
 
-          <label for="admin-forgot-new-pin" class="ytm-field-label">Admin PIN Baru (4 hingga 32 karakter)</label>
-          <input type="password" id="admin-forgot-new-pin" class="ytm-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
+          <label for="admin-forgot-new-pin" class="ox-field-label">Admin PIN Baru (4 hingga 32 karakter)</label>
+          <input type="password" id="admin-forgot-new-pin" class="ox-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
 
-          <label for="admin-forgot-confirm-pin" class="ytm-field-label">Konfirmasi Admin PIN Baru</label>
-          <input type="password" id="admin-forgot-confirm-pin" class="ytm-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
+          <label for="admin-forgot-confirm-pin" class="ox-field-label">Konfirmasi Admin PIN Baru</label>
+          <input type="password" id="admin-forgot-confirm-pin" class="ox-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
 
-          <div class="ytm-modal-actions">
-            <button type="button" id="btn-admin-forgot-back" class="ytm-pill-btn">Kembali ke Login</button>
-            <button type="submit" class="ytm-primary-btn">Reset Admin PIN</button>
+          <div class="ox-modal-actions">
+            <button type="button" id="btn-admin-forgot-back" class="ox-pill-btn">Kembali ke Login</button>
+            <button type="submit" class="ox-primary-btn">Reset Admin PIN</button>
           </div>
         </form>
       </div>
 
-      <!-- View 4: Admin Active Panel -->
       <div id="admin-view-panel" class="hidden">
-        <div class="ytm-admin-active-card">
+        <div class="ox-admin-active-card">
           <strong>Mode Admin Aktif</strong>
-          <p class="ytm-muted-sm">Anda memiliki akses penuh untuk membuat/menghapus Room, menghapus lagu dari disk, dan menghapus playlist.</p>
+          <p class="ox-muted-sm">Anda memiliki akses penuh untuk membuat atau menghapus Room, menghapus lagu dari disk, dan menghapus playlist.</p>
         </div>
 
-        <div id="admin-recovery-missing-box" class="ytm-admin-subbox hidden">
-          <p class="ytm-modal-desc">
+        <div id="admin-recovery-missing-box" class="ox-admin-subbox hidden">
+          <p class="ox-modal-desc">
             PIN Admin diatur dari konfigurasi server tanpa pertanyaan keamanan. Pilih pertanyaan keamanan sekarang agar Anda bisa mereset PIN jika lupa.
           </p>
-          <form id="admin-recovery-setup-form" class="ytm-modal-form">
-            <label for="admin-recovery-question" class="ytm-field-label">Pilih Pertanyaan Keamanan</label>
-            <select id="admin-recovery-question" class="ytm-text-field" required></select>
+          <form id="admin-recovery-setup-form" class="ox-modal-form">
+            <label for="admin-recovery-question" class="ox-field-label">Pilih Pertanyaan Keamanan</label>
+            <select id="admin-recovery-question" class="ox-text-field" required></select>
 
-            <label for="admin-recovery-answer" class="ytm-field-label">Jawaban Keamanan</label>
-            <input type="text" id="admin-recovery-answer" class="ytm-text-field" minlength="2" maxlength="120" required placeholder="Ketik jawaban keamanan...">
+            <label for="admin-recovery-answer" class="ox-field-label">Jawaban Keamanan</label>
+            <input type="text" id="admin-recovery-answer" class="ox-text-field" minlength="2" maxlength="120" required placeholder="Ketik jawaban keamanan...">
 
-            <div class="ytm-modal-actions">
-              <button type="submit" class="ytm-primary-btn">Simpan Pertanyaan Keamanan</button>
+            <div class="ox-modal-actions">
+              <button type="submit" class="ox-primary-btn">Simpan Pertanyaan Keamanan</button>
             </div>
           </form>
         </div>
 
-        <form id="admin-change-pin-form" class="ytm-modal-form ytm-admin-subbox">
-          <h3 class="ytm-sub-heading">Ubah Admin PIN</h3>
-          <label for="admin-change-new-pin" class="ytm-field-label">Admin PIN Baru (4 hingga 32 karakter)</label>
-          <input type="password" id="admin-change-new-pin" class="ytm-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
+        <form id="admin-change-pin-form" class="ox-modal-form ox-admin-subbox">
+          <h3 class="ox-sub-heading">Ubah Admin PIN</h3>
+          <label for="admin-change-new-pin" class="ox-field-label">Admin PIN Baru (4 hingga 32 karakter)</label>
+          <input type="password" id="admin-change-new-pin" class="ox-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
 
-          <label for="admin-change-confirm-pin" class="ytm-field-label">Konfirmasi Admin PIN Baru</label>
-          <input type="password" id="admin-change-confirm-pin" class="ytm-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
+          <label for="admin-change-confirm-pin" class="ox-field-label">Konfirmasi Admin PIN Baru</label>
+          <input type="password" id="admin-change-confirm-pin" class="ox-text-field" minlength="4" maxlength="32" required autocomplete="new-password">
 
-          <div class="ytm-modal-actions">
-            <button type="button" id="btn-admin-lock" class="ytm-danger-btn">Kunci Admin</button>
-            <button type="submit" class="ytm-primary-btn">Ubah Admin PIN</button>
+          <div class="ox-modal-actions">
+            <button type="button" id="btn-admin-lock" class="ox-danger-btn">Kunci Admin</button>
+            <button type="submit" class="ox-primary-btn">Ubah Admin PIN</button>
           </div>
         </form>
       </div>
     </div>
   </div>
 
-  <script src="/app.js?v=3.3.0" defer></script>
+  <!-- Modal 6: Onyx Track Action Sheet (Mobile & Quick Overflow Actions) -->
+  <div
+    id="track-action-sheet"
+    class="ox-modal-backdrop ox-sheet-backdrop hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="track-sheet-song-title"
+  >
+    <div class="ox-sheet-card">
+      <div class="ox-sheet-head">
+        <img
+          id="track-sheet-thumb"
+          class="ox-sheet-thumb"
+          width="48"
+          height="48"
+          src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='6' fill='%231b1918'/%3E%3C/svg%3E"
+          alt="Sampul lagu"
+        >
+        <div class="ox-sheet-song-meta">
+          <h2 id="track-sheet-song-title" class="ox-sheet-song-title">Judul Lagu</h2>
+          <p id="track-sheet-song-artist" class="ox-sheet-song-artist">Artis</p>
+        </div>
+        <button type="button" id="btn-close-track-sheet" class="ox-icon-btn" aria-label="Tutup opsi lagu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.71 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.29-6.3z"/></svg>
+        </button>
+      </div>
+      <div id="track-sheet-actions" class="ox-sheet-actions"></div>
+    </div>
+  </div>
+
+  <script src="/app.js?v=3.4.0" defer></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-# PROJECT MAP - SENANDUNG v3.3.0 (Native Linux Edition)
+# PROJECT MAP - SENANDUNG v3.4.0 (Onyx UI & Native Linux Edition)
 
 > **PANDUAN NAVIGASI FILE - GUNAKAN FILE INI UNTUK MENEMUKAN MODUL KUNCI**
 
@@ -35,15 +35,15 @@ Senandung/
 ├── tests/
 │   ├── streaming_test.rs     # Range 206/416 & zero-compression audio stream tests
 │   └── admin_and_api_test.rs # Admin PIN, recovery reset, Room/Track/Playlist CRUD & WS isolation tests
-├── web/                      # Frontend PWA (Vanilla HTML/CSS/JS, NO framework)
-│   ├── index.html            # Dark Theme UI + Admin/Room/NowPlaying/AddMusic Modals
-│   ├── app.js                # Audio engine, Solo/Room sync, Admin modal flow, Toast notifications
+├── web/                      # Frontend PWA Onyx UI (Vanilla HTML/CSS/JS, NO framework)
+│   ├── index.html            # Onyx 5-Tab UI (Beranda/Eksplorasi/Playlist/Room/Pengaturan) & Modals/Sheet
+│   ├── app.js                # Audio engine, Tema Dark/Light, Mode Layar, Solo/Room sync, Track Action Sheet
 │   ├── sw.js                 # Legacy Service Worker cleanup (unregister & purge cache on upgrade)
-│   └── style.css             # Responsive desktop/tablet/mobile styling & reduced-motion support
+│   └── style.css             # Onyx Dark/Light WCAG AA tokens, 3-state responsive CSS & reduced-motion
 ├── scripts/
 │   ├── install.sh            # Native Linux installer (system systemd & --user non-root mode)
 │   └── uninstall.sh          # Native Linux uninstaller (--user & --purge)
-├── Cargo.toml                # Rust dependencies (v3.3.0)
+├── Cargo.toml                # Rust dependencies (v3.4.0)
 ├── PROJECT_MAP.md            # This file
 ├── RELEASE_NOTES.md          # Version release changelog
 └── README.md                 # Documentation
