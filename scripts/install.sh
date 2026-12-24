@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# SENANDUNG v3.5.0 (Rust) - Native Linux Installer (System & User Mode)
+# SENANDUNG v3.5.1 (Rust) - Native Linux Installer (System & User Mode)
 # Targets: STB / SBC (DietPi, Armbian ARM64/ARMv7) & Server/Desktop Linux (x86_64)
 # ==============================================================================
 
@@ -30,7 +30,7 @@ run_priv() {
 
 print_usage() {
   cat <<'EOF'
-Senandung Native Linux Installer (v3.5.0)
+Senandung Native Linux Installer (v3.5.1)
 
 Penggunaan:
   ./scripts/install.sh [OPSI]
@@ -231,7 +231,7 @@ else
       VERSION=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1 || true)
     fi
     if [ -z "$VERSION" ]; then
-      VERSION="v3.5.0"
+      VERSION="v3.5.1"
     fi
   fi
   RELEASE_URL="https://github.com/${REPO}/releases/download/${VERSION}/${ASSET_NAME}"
@@ -282,7 +282,7 @@ fi
 
 write_env_template() {
   cat <<EOF
-# Konfigurasi Native Linux Senandung v3.5.0
+# Konfigurasi Native Linux Senandung v3.5.1
 HOST=${HOST}
 PORT=${PORT}
 DATA_DIR=${DATA_DIR}

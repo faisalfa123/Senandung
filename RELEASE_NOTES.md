@@ -1,9 +1,25 @@
-# Release Notes - Senandung v3.5.0 (Lyrics, Resilient Download & Bugfix Edition)
+# Release Notes - Senandung v3.5.1 (Bugfix & Lyrics Experience Edition)
+
+**Tanggal Rilis:** 24 Desember 2026
+**Status:** Native Linux Patch / Bugfix Release (`v3.5.1`)
+
+## Ringkasan Perubahan (v3.5.1)
+
+- **Lirik Default YouTube Music & Panduan Kata Aktif:** Mengubah urutan sumber online default menjadi `YouTube Music` #1 (setelah `.lrc` lokal valid), mencoba `timedLyricsData` (`ANDROID_MUSIC`) lalu fallback `WEB_REMIX` dengan estimasi waktu baris proporsional. Menyaring `.lrc` rusak/metadata (seperti `"Format: MP3 (Koleksi Fisik STB)"`), menambahkan interpolasi kata-per-kata otomatis untuk lirik sinkron baris/estimasi, serta opsi **Huruf besar kata aktif** (contoh: `kasih TAU saya`).
+- **Animasi Naik/Turun Mode Fokus:** Transisi geser halus dari bawah saat Mode Fokus dibuka dan turun kembali saat ditutup (`Tutup` / `Escape`), menghormati `prefers-reduced-motion`.
+- **Sleep Timer di Player Bar Bawah:** Memindahkan `#btn-sleep-timer` dari Pengaturan ke Player Bar bawah (kiri ikon Volume) pada Desktop/Tablet serta menambahkan tombol ikon bulan ringkas di topbar Mode Fokus untuk Ponsel.
+- **Mode Admin Tersembunyi:** Menyembunyikan tombol `Admin` di topbar dan Pengaturan bagi pengguna biasa. Akses dibuka via ketuk logo Senandung **5x dalam 3 detik** atau parameter URL `?admin=1` / `#admin`. Badge `Admin Aktif` tampil sebagai penanda saat sudah masuk.
+- **Auto-Unduh Lirik & Backfill Pustaka (Maks 2x):** Unduhan YouTube baru otomatis mengambil & menyimpan `.lrc` di samping file audio. Worker ringan di background memeriksa lagu lama saat server start (maksimal 2 percobaan per lagu, menyimpan status `has_lyrics`/`no_lyrics` di Sled `lyrics_meta_v1`), lengkap dengan ringkasan & tombol `Cek Ulang` di Pengaturan (`GET /api/v1/lyrics/status`, `POST /api/v1/lyrics/backfill`).
+- **Tata Letak Penuh & Tab Mobile Bergeser:** Menghapus batas `max-width: 820px` di Pengaturan menjadi grid 2 kolom penuh pada layar lebar, merapikan `Offset Global`, melebarkan Mode Fokus, dan menambahkan indikator pil geser mulus pada navigasi bawah ponsel.
+
+---
+
+## Senandung v3.5.0 (Lyrics, Resilient Download & Bugfix Edition)
 
 **Tanggal Rilis:** 24 Desember 2026
 **Status:** Native Linux Minor Release (`v3.5.0`)
 
-## Ringkasan Perubahan (v3.5.0)
+### Ringkasan Perubahan (v3.5.0)
 
 ### 1. Unduhan YouTube 4 Opsi x 3 Percobaan
 - Mengganti strategi tunggal `android,web` pada `src/server/downloader.rs` dengan tangga fallback **4 opsi x 3 percobaan per opsi** (maksimal 12 percobaan): Default Auto, Android VR/TV, iOS/MWeb Audio Langsung, dan TV/Embedded Permissive + FFmpeg.

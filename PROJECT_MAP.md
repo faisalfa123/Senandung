@@ -1,4 +1,4 @@
-# PROJECT MAP - SENANDUNG v3.5.0 (Lyrics, Resilient Download & Native Linux Edition)
+# PROJECT MAP - SENANDUNG v3.5.1 (Lyrics, Resilient Download & Native Linux Edition)
 
 > **PANDUAN NAVIGASI FILE - GUNAKAN FILE INI UNTUK MENEMUKAN MODUL KUNCI**
 
@@ -44,7 +44,7 @@ Senandung/
 ├── scripts/
 │   ├── install.sh            # Native Linux installer (system systemd & --user non-root mode)
 │   └── uninstall.sh          # Native Linux uninstaller (--user & --purge)
-├── Cargo.toml                # Rust dependencies (v3.5.0)
+├── Cargo.toml                # Rust dependencies (v3.5.1)
 ├── PROJECT_MAP.md            # This file
 ├── RELEASE_NOTES.md          # Version release changelog
 └── README.md                 # Documentation

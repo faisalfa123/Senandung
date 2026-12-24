@@ -14,6 +14,7 @@ const ADMIN_TREE: &str = "admin_v3";
 const ADMIN_CONFIG_KEY: &[u8] = b"config";
 const LYRICS_CACHE_TREE: &str = "lyrics_cache_v3";
 const LYRICS_TRANS_TREE: &str = "lyrics_trans_v3";
+const LYRICS_META_TREE: &str = "lyrics_meta_v1";
 
 #[derive(Debug, Serialize, Deserialize)]
 struct PersistedRoom {
@@ -299,6 +300,50 @@ impl Database {
         let tree = self.db.open_tree(LYRICS_TRANS_TREE)?;
         tree.insert(key.as_bytes(), bytes)?;
         Ok(())
+    }
+
+    pub fn clear_cached_lyrics_for_track(&self, track_id: &str) -> Result<usize> {
+        let tree = self.db.open_tree(LYRICS_CACHE_TREE)?;
+        let prefix = format!("{}|", track_id);
+        let mut keys_to_remove = Vec::new();
+        for item in tree.scan_prefix(prefix.as_bytes()) {
+            let (k, _) = item?;
+            keys_to_remove.push(k);
+        }
+        let count = keys_to_remove.len();
+        for k in keys_to_remove {
+            tree.remove(k)?;
+        }
+        Ok(count)
+    }
+
+    pub fn get_lyrics_meta(&self, track_id: &str) -> Result<Option<Vec<u8>>> {
+        let tree = self.db.open_tree(LYRICS_META_TREE)?;
+        Ok(tree.get(track_id.as_bytes())?.map(|v| v.to_vec()))
+    }
+
+    pub fn save_lyrics_meta(&self, track_id: &str, bytes: &[u8]) -> Result<()> {
+        let tree = self.db.open_tree(LYRICS_META_TREE)?;
+        tree.insert(track_id.as_bytes(), bytes)?;
+        Ok(())
+    }
+
+    pub fn delete_lyrics_meta(&self, track_id: &str) -> Result<()> {
+        let tree = self.db.open_tree(LYRICS_META_TREE)?;
+        tree.remove(track_id.as_bytes())?;
+        Ok(())
+    }
+
+    pub fn list_all_lyrics_meta(&self) -> Result<HashMap<String, Vec<u8>>> {
+        let tree = self.db.open_tree(LYRICS_META_TREE)?;
+        let mut out = HashMap::new();
+        for item in tree.iter() {
+            let (k, v) = item?;
+            if let Ok(key_str) = String::from_utf8(k.to_vec()) {
+                out.insert(key_str, v.to_vec());
+            }
+        }
+        Ok(out)
     }
 }
 

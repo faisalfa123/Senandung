@@ -1,5 +1,5 @@
-// Senandung v3.5.0 Native Linux Edition:
-// Synced Multi-Source Lyrics + 4x3 Resilient Downloader + Tactile Motion + 4-Mode Auto-Tablet + Smart Tour
+// Senandung v3.5.1 Native Linux Edition:
+// YouTube Music Default Lyrics + Word Guide + Slide Focus + Hidden Admin + Auto-Lyrics Backfill
 (() => {
   'use strict';
 
@@ -13,76 +13,77 @@
   const STORAGE_KEY_SOLO_STATE = 'senandung_solo_state_v3';
   const SESSION_KEY_ADMIN_PIN = 'senandung_admin_pin_session';
   const STORAGE_KEY_PLAYBACK_MODES = 'senandung_playback_modes_v3';
-  const STORAGE_KEY_LYRICS_PREFS = 'senandung_lyrics_prefs_v1';
+  const STORAGE_KEY_LYRICS_PREFS = 'senandung_lyrics_prefs_v2';
+  const STORAGE_KEY_LYRICS_PREFS_OLD = 'senandung_lyrics_prefs_v1';
   const STORAGE_KEY_LAST_VERSION = 'senandung_last_seen_version';
 
   const LYRICS_PROVIDERS = [
-    { id: 'local', label: 'Lokal (.lrc)', desc: 'File .lrc atau Enhanced LRC di folder musik server' },
+    { id: 'local', label: 'Lokal (.lrc)', desc: 'File .lrc valid atau Enhanced LRC di folder musik server' },
+    { id: 'youtube_music', label: 'YouTube Music', desc: 'Default online #1 (timed ANDROID_MUSIC + fallback WEB_REMIX)' },
     { id: 'better_lyrics', label: 'Better Lyrics', desc: 'Lirik sinkron suku kata dan kata TTML' },
     { id: 'unison', label: 'Unison', desc: 'Fallback lirik komunitas sinkron' },
     { id: 'binilyrics', label: 'BiniLyrics', desc: 'Penyedia lirik sinkron multi-bahasa' },
     { id: 'lrclib', label: 'LRCLib', desc: 'Pustaka lirik sinkron baris terbuka' },
     { id: 'netease', label: 'NetEase Cloud Music', desc: 'Mendukung terjemahan dan romanisasi bawaan' },
     { id: 'kugou', label: 'KuGou (Legato)', desc: 'Lirik KRC/LRC lagu Asia dan internasional' },
-    { id: 'qq_music', label: 'QQ Music (Portato)', desc: 'Sumber tambahan katalog lagu internasional' },
-    { id: 'youtube_music', label: 'YouTube Music', desc: 'Fallback teks lirik dari Innertube' }
+    { id: 'qq_music', label: 'QQ Music (Portato)', desc: 'Sumber tambahan katalog lagu internasional' }
   ];
 
   const APP_RELEASE_GUIDE = {
-    version: '3.5.0',
-    type: 'minor', // 'major' | 'minor' | 'patch'
-    title: 'Yang Baru di Senandung v3.5.0',
-    subtitle: 'Unduhan lebih tahan gagal, lirik sinkron 9 sumber, animasi sentuh, mode Tablet otomatis saat lanskap, dan perbaikan 29 bug.',
+    version: '3.5.1',
+    type: 'patch', // 'major' | 'minor' | 'patch'
+    title: 'Perbaikan Bug Senandung v3.5.1',
+    subtitle: 'Lirik default YouTube Music dengan panduan kata berjalan, animasi naik/turun Mode Fokus, Sleep Timer di bar bawah, Mode Admin tersembunyi, auto-unduh lirik, tata letak penuh, dan tab mobile bergeser.',
     changes: [
       {
-        title: 'Unduhan YouTube 4 Opsi x 3 Percobaan',
-        desc: 'Jika satu strategi gagal, server otomatis pindah ke opsi berikutnya dengan deteksi JS runtime dan progres langsung "Opsi X/4 · Percobaan Y/3".'
+        title: 'Lirik Default YouTube Music & Panduan Kata Aktif',
+        desc: 'Urutan online default kini dimulai dari YouTube Music (mencoba timed lyrics ANDROID_MUSIC lalu fallback estimasi). Lirik lokal rusak seperti "Format: MP3" disaring otomatis, dan kata aktif disorot berjalan halus.'
       },
       {
-        title: 'Tombol Lirik & Panggung Lirik Sinkron',
-        desc: 'Buka lirik dari tombol mikrofon di Player Bar. Baris aktif membesar halus, baris terlewat mengecil, dan ketuk baris mana pun untuk lompat waktu.'
+        title: 'Animasi Naik & Turun Mode Fokus',
+        desc: 'Menekan lagu/Fokus kini menggeser panggung Mode Fokus naik dari bawah, dan tombol Tutup (atau Escape) menggesernya turun kembali dengan mulus.'
       },
       {
-        title: '9 Sumber Lirik, Romanisasi & Terjemahan',
-        desc: 'Atur urutan prioritas penyedia, romanisasi, terjemahan otomatis, gaya lirik, dan offset sinkronisasi di menu Pengaturan.'
+        title: 'Sleep Timer Pindah ke Player Bar Bawah',
+        desc: 'Tombol Sleep Timer kini berada langsung di sebelah kiri kontrol volume Player Bar bawah (serta ikon bulan ringkas di topbar Mode Fokus untuk ponsel).'
       },
       {
-        title: 'Animasi Sentuh & Latar Warna Dinamis',
-        desc: 'Tombol Play/Pause, Like, Prev/Next, sakelar, dan panel kini punya umpan balik gerak halus serta latar warna mengikuti sampul lagu.'
+        title: 'Mode Admin Tersembunyi untuk Pengguna Biasa',
+        desc: 'Tombol Admin disembunyikan di topbar dan Pengaturan. Ketuk logo Senandung 5x dalam 3 detik (atau buka ?admin=1 / #admin) untuk masuk. Saat aktif, badge "Admin Aktif" muncul sebagai penanda.'
       },
       {
-        title: 'Mode Fokus Mobile Terkunci & Auto-Tablet Lanskap',
-        desc: 'Tampilan Fokus ponsel tidak lagi terpotong atau membesar sendiri. Saat HP diputar mendatar, tata letak otomatis beralih ke Mode Tablet 2 kolom.'
+        title: 'Auto-Unduh Lirik & Cek Ulang Pustaka (Maks 2x)',
+        desc: 'Setiap unduhan YouTube baru otomatis menyertakan file .lrc. Lagu lama dicek perlahan di background dengan maksimal 2 percobaan, serta tombol "Cek Ulang" di Pengaturan.'
       },
       {
-        title: 'Perbaikan 29 Bug Stabilitas & Sinkronisasi',
-        desc: 'Peningkatan sinkronisasi Live Room, penghapusan lagu aktif, pencegahan spam seek, pembatalan pencarian usang, dan perbaikan aksesibilitas keyboard.'
+        title: 'Tata Letak Penuh & Animasi Geser Tab Mobile',
+        desc: 'Halaman Pengaturan melebar penuh 2 kolom di desktop tanpa ruang kosong kanan, dan navigasi bawah ponsel memiliki indikator pil yang bergeser mulus.'
       }
     ],
     minorTourSteps: [
       {
         tab: 'beranda',
+        selector: '#btn-sleep-timer',
+        title: 'Sleep Timer di Player Bar',
+        body: 'Pengatur waktu tidur kini ada di Player Bar bawah sebelah kiri volume agar cepat dijangkau tanpa membuka Pengaturan.'
+      },
+      {
+        tab: 'beranda',
         selector: '#btn-player-lyrics, #btn-open-focus-view',
-        title: 'Tombol Lirik & Mode Fokus',
-        body: 'Klik ikon mikrofon di kanan Player Bar (atau tombol Fokus) untuk membuka panggung Lirik Sinkron 2 kolom.'
+        title: 'Mode Fokus Naik/Turun & Lirik Kata Aktif',
+        body: 'Buka Mode Fokus untuk melihat animasi naik/turun serta panduan kata aktif yang berjalan otomatis (default YouTube Music).'
       },
       {
         tab: 'pengaturan',
         selector: '#settings-lyrics-group',
-        title: 'Romanisasi, Terjemahan & Sumber Lirik',
-        body: 'Di sini Anda dapat mengatur Romanisasi, Terjemahan bahasa tujuan, ukuran/perataan lirik, offset ms, dan urutan 9 penyedia lirik.'
+        title: 'Gaya Kata Aktif & Pengaturan Lirik',
+        body: 'Atur romanisasi, terjemahan, opsi huruf besar kata aktif (contoh: kasih TAU saya), serta urutan 9 sumber lirik.'
       },
       {
         tab: 'pengaturan',
-        selector: '#settings-view-mode-group',
-        title: '4 Mode Tata Letak Layar',
-        body: 'Pilih Otomatis, Desktop, Tablet, atau Ponsel. Saat mode Ponsel diputar mendatar, layar otomatis menyesuaikan ke tampilan Tablet.'
-      },
-      {
-        tab: 'eksplorasi',
-        selector: '#btn-explore-dl-queue',
-        title: 'Progres Unduhan 4 Opsi x 3 Percobaan',
-        body: 'Pantau percobaan unduhan langsung di antrean ini. Server otomatis beralih ke strategi berikutnya bila format utama ditolak YouTube.'
+        selector: '#btn-settings-lyrics-backfill',
+        title: 'Status & Cek Ulang Lirik Pustaka',
+        body: 'Pantau jumlah lagu yang sudah punya lirik, belum terunduh, atau tidak tersedia, lalu jalankan Cek Ulang kapan saja.'
       }
     ],
     fullTourSteps: [
@@ -95,8 +96,8 @@
       {
         tab: 'eksplorasi',
         selector: '#explore-query-input, #search-input',
-        title: 'Eksplorasi & Unduhan Tahan Gagal',
-        body: 'Cari lagu YouTube dan unduh ke server dengan fallback 4 opsi x 3 percobaan per opsi.'
+        title: 'Eksplorasi & Unduhan + Lirik Otomatis',
+        body: 'Cari lagu YouTube dan unduh ke server dengan fallback 4 opsi x 3 percobaan. Lirik otomatis ikut diambil dan disimpan sebagai .lrc.'
       },
       {
         tab: 'playlist',
@@ -112,15 +113,15 @@
       },
       {
         tab: 'beranda',
-        selector: '#btn-player-lyrics, #btn-open-focus-view',
-        title: 'Mode Fokus & Lirik Sinkron',
-        body: 'Buka Mode Fokus untuk menikmati lirik sinkron animasi, romanisasi, terjemahan, serta kontrol antrean cepat.'
+        selector: '#btn-sleep-timer, #btn-player-lyrics, #btn-open-focus-view',
+        title: 'Sleep Timer, Mode Fokus & Lirik Sinkron',
+        body: 'Atur Sleep Timer langsung dari Player Bar dan buka Mode Fokus dengan lirik default YouTube Music serta panduan kata berjalan.'
       },
       {
         tab: 'pengaturan',
         selector: '#settings-view-mode-group',
-        title: 'Tema, Tata Letak & Pengaturan Lirik',
-        body: 'Atur mode gelap/terang, pilih mode Desktop/Tablet/Ponsel, kelola 9 sumber lirik, atau ulangi panduan kapan saja di Pengaturan.'
+        title: 'Tata Letak Penuh & Pengaturan Lirik',
+        body: 'Pilih mode Otomatis/Desktop/Tablet/Ponsel, kelola gaya lirik & sumber, serta cek kelengkapan lirik pustaka. Mode Admin dapat dibuka dengan mengetuk logo Senandung 5x.'
       }
     ]
   };
@@ -135,6 +136,7 @@
       align: 'left',
       blurInactive: true,
       animateScale: true,
+      capsActiveWord: false,
       offsetMs: 0,
       sources: LYRICS_PROVIDERS.map((p) => ({ id: p.id, enabled: true }))
     };
@@ -143,25 +145,44 @@
   function loadLyricsPrefs() {
     const base = defaultLyricsPrefs();
     try {
-      const raw = localStorage.getItem(STORAGE_KEY_LYRICS_PREFS);
+      let raw = localStorage.getItem(STORAGE_KEY_LYRICS_PREFS);
+      let migratedFromOld = false;
+      if (!raw) {
+        raw = localStorage.getItem(STORAGE_KEY_LYRICS_PREFS_OLD);
+        migratedFromOld = Boolean(raw);
+      }
       if (!raw) return base;
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') return base;
       const validIds = new Set(LYRICS_PROVIDERS.map((p) => p.id));
-      const mergedSources = [];
-      const seen = new Set();
-      if (Array.isArray(parsed.sources)) {
-        parsed.sources.forEach((s) => {
-          if (s && validIds.has(s.id) && !seen.has(s.id)) {
-            mergedSources.push({ id: s.id, enabled: s.enabled !== false });
-            seen.add(s.id);
-          }
+      let mergedSources = [];
+      if (migratedFromOld) {
+        // In v3.5.1, migrate existing users to YouTube Music as #1 online source while keeping enabled flags
+        const enabledMap = new Map();
+        if (Array.isArray(parsed.sources)) {
+          parsed.sources.forEach((s) => {
+            if (s && validIds.has(s.id)) enabledMap.set(s.id, s.enabled !== false);
+          });
+        }
+        mergedSources = LYRICS_PROVIDERS.map((p) => ({
+          id: p.id,
+          enabled: enabledMap.has(p.id) ? enabledMap.get(p.id) : true
+        }));
+      } else {
+        const seen = new Set();
+        if (Array.isArray(parsed.sources)) {
+          parsed.sources.forEach((s) => {
+            if (s && validIds.has(s.id) && !seen.has(s.id)) {
+              mergedSources.push({ id: s.id, enabled: s.enabled !== false });
+              seen.add(s.id);
+            }
+          });
+        }
+        LYRICS_PROVIDERS.forEach((p) => {
+          if (!seen.has(p.id)) mergedSources.push({ id: p.id, enabled: true });
         });
       }
-      LYRICS_PROVIDERS.forEach((p) => {
-        if (!seen.has(p.id)) mergedSources.push({ id: p.id, enabled: true });
-      });
-      return {
+      const next = {
         romanize: Boolean(parsed.romanize),
         romanizeOnly: Boolean(parsed.romanizeOnly),
         translate: Boolean(parsed.translate),
@@ -170,9 +191,14 @@
         align: parsed.align === 'center' ? 'center' : 'left',
         blurInactive: parsed.blurInactive !== false,
         animateScale: parsed.animateScale !== false,
+        capsActiveWord: Boolean(parsed.capsActiveWord),
         offsetMs: Math.max(-2000, Math.min(2000, Number(parsed.offsetMs) || 0)),
         sources: mergedSources
       };
+      if (migratedFromOld) {
+        localStorage.setItem(STORAGE_KEY_LYRICS_PREFS, JSON.stringify(next));
+      }
+      return next;
     } catch (_) {
       return base;
     }
@@ -419,6 +445,12 @@
     lyricsBlurSwitchVisual: document.getElementById('lyrics-blur-switch-visual'),
     btnLyricsAnimate: document.getElementById('btn-lyrics-animate'),
     lyricsAnimateSwitchVisual: document.getElementById('lyrics-animate-switch-visual'),
+    btnLyricsCapsActive: document.getElementById('btn-lyrics-caps-active'),
+    lyricsCapsSwitchVisual: document.getElementById('lyrics-caps-switch-visual'),
+    btnNpSleepTimer: document.getElementById('btn-np-sleep-timer'),
+    npSleepTimerBadge: document.getElementById('np-sleep-timer-badge'),
+    mobileTabbar: document.getElementById('mobile-tabbar'),
+    mobileTabbarIndicator: document.getElementById('mobile-tabbar-indicator'),
     btnOpenLyricsSources: document.getElementById('btn-open-lyrics-sources'),
     settingsLyricsSourcesCount: document.getElementById('settings-lyrics-sources-count'),
 
@@ -560,6 +592,10 @@
     settingsStoragePath: document.getElementById('settings-storage-path'),
     settingsTrackCount: document.getElementById('settings-track-count'),
     btnSettingsRescan: document.getElementById('btn-settings-rescan'),
+    btnSettingsLyricsBackfill: document.getElementById('btn-settings-lyrics-backfill'),
+    settingsLyricsSummary: document.getElementById('settings-lyrics-summary'),
+    settingsLyricsAction: document.getElementById('settings-lyrics-action'),
+    settingsInfoGroupCap: document.getElementById('settings-info-group-cap'),
     btnSettingsClearHistory: document.getElementById('btn-settings-clear-history'),
     settingsHistoryCount: document.getElementById('settings-history-count'),
     btnSettingsAdmin: document.getElementById('btn-settings-admin'),
@@ -857,10 +893,19 @@
 
   function updateAdminModeUI() {
     if (dom.btnAdminModal) {
+      dom.btnAdminModal.classList.toggle('hidden', !state.adminUnlocked);
       dom.btnAdminModal.classList.toggle('admin-unlocked', state.adminUnlocked);
     }
     if (dom.adminBtnLabel) {
-      dom.adminBtnLabel.textContent = state.adminUnlocked ? 'Admin Aktif' : 'Admin';
+      dom.adminBtnLabel.textContent = 'Admin Aktif';
+    }
+    if (dom.btnSettingsAdmin) {
+      dom.btnSettingsAdmin.classList.toggle('hidden', !state.adminUnlocked);
+    }
+    if (dom.settingsInfoGroupCap) {
+      dom.settingsInfoGroupCap.textContent = state.adminUnlocked
+        ? 'Keamanan Admin & Info Server'
+        : 'Panduan & Info Server';
     }
     if (dom.roomCreateForm) {
       dom.roomCreateForm.classList.toggle('hidden', !state.adminUnlocked);
@@ -935,8 +980,7 @@
 
   async function adminFetch(url, options = {}) {
     if (!state.adminUnlocked || !state.adminPin) {
-      showToast('Aksi ini memerlukan Mode Admin.', 'error');
-      openAdminModal();
+      showToast('Aksi ini khusus Admin.', 'error');
       return null;
     }
 
@@ -959,6 +1003,27 @@
     return resp;
   }
 
+  function updateMobileTabbarIndicator(instant = false) {
+    const bar = dom.mobileTabbar;
+    const ind = dom.mobileTabbarIndicator;
+    if (!bar || !ind) return;
+    const activeBtn = bar.querySelector('.ox-tabbar-item.active');
+    if (!activeBtn || activeBtn.offsetWidth === 0) {
+      ind.style.opacity = '0';
+      return;
+    }
+    const x = activeBtn.offsetLeft;
+    const w = activeBtn.offsetWidth;
+    if (instant) ind.classList.add('no-transition');
+    ind.style.opacity = '1';
+    ind.style.width = `${w}px`;
+    ind.style.transform = `translate3d(${x}px, 0, 0)`;
+    if (instant) {
+      void ind.offsetWidth;
+      ind.classList.remove('no-transition');
+    }
+  }
+
   // ==========================================================================
   // 3. NAVIGATION TABS
   // ==========================================================================
@@ -976,6 +1041,7 @@
         btn.removeAttribute('aria-current');
       }
     });
+    updateMobileTabbarIndicator(false);
 
     if (dom.tabViewBeranda) dom.tabViewBeranda.classList.toggle('hidden', targetTab !== 'beranda');
     if (dom.tabViewEksplorasi) dom.tabViewEksplorasi.classList.toggle('hidden', targetTab !== 'eksplorasi');
@@ -996,6 +1062,7 @@
       }
     } else if (targetTab === 'pengaturan') {
       if (typeof renderSettingsTab === 'function') renderSettingsTab();
+      refreshLyricsLibraryStatus();
       fetchRoomsList();
     }
   }
@@ -3728,23 +3795,44 @@
 
   function syncSleepTimerUI() {
     const mins = state.sleepTimerMinutes || 0;
-    if (mins === 0) {
-      if (dom.btnSleepTimer) {
-        dom.btnSleepTimer.classList.add('hidden');
-        dom.btnSleepTimer.title = 'Sleep Timer: Mati';
+    const isActive = mins > 0;
+    [dom.btnSleepTimer, dom.btnNpSleepTimer].forEach((btn) => {
+      if (!btn) return;
+      btn.classList.remove('hidden');
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+      btn.title = isActive ? `Sleep Timer: ${mins} menit` : 'Sleep Timer: Mati';
+    });
+    [dom.sleepTimerBadge, dom.npSleepTimerBadge].forEach((badge) => {
+      if (!badge) return;
+      if (isActive) {
+        badge.textContent = `${mins}m`;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
       }
-      if (dom.sleepTimerBadge) dom.sleepTimerBadge.classList.add('hidden');
-      if (dom.settingsSleepValue) dom.settingsSleepValue.textContent = 'Mati';
-    } else {
-      if (dom.btnSleepTimer) {
-        dom.btnSleepTimer.classList.remove('hidden');
-        dom.btnSleepTimer.title = `Sleep Timer: ${mins} menit`;
+    });
+    if (dom.settingsSleepValue) dom.settingsSleepValue.textContent = isActive ? `${mins} menit` : 'Mati';
+  }
+
+  let lyricsStatusPollTimer = null;
+  async function refreshLyricsLibraryStatus() {
+    if (!dom.settingsLyricsSummary) return;
+    try {
+      const resp = await fetch('/api/v1/lyrics/status');
+      if (!resp.ok) return;
+      const s = await resp.json();
+      const scanningTag = s.scanning ? ' · Memindai...' : '';
+      dom.settingsLyricsSummary.textContent = `${s.has_lyrics || 0} ada · ${s.pending || 0} belum · ${s.no_lyrics || 0} tanpa lirik${scanningTag}`;
+      if (dom.settingsLyricsAction) {
+        dom.settingsLyricsAction.textContent = s.scanning ? 'Proses...' : 'Cek Ulang';
       }
-      if (dom.sleepTimerBadge) {
-        dom.sleepTimerBadge.textContent = `${mins}m`;
-        dom.sleepTimerBadge.classList.remove('hidden');
+      if (s.scanning && state.activeTab === 'pengaturan') {
+        clearTimeout(lyricsStatusPollTimer);
+        lyricsStatusPollTimer = setTimeout(refreshLyricsLibraryStatus, 3500);
       }
-      if (dom.settingsSleepValue) dom.settingsSleepValue.textContent = `${mins} menit`;
+    } catch (_) {
+      dom.settingsLyricsSummary.textContent = 'Status lirik belum tersedia.';
     }
   }
 
@@ -3889,8 +3977,21 @@
       });
     }
 
+    let logoTapCount = 0;
+    let logoTapTimer = null;
     dom.brandHomeLink.addEventListener('click', (ev) => {
       ev.preventDefault();
+      logoTapCount += 1;
+      clearTimeout(logoTapTimer);
+      if (logoTapCount >= 5) {
+        logoTapCount = 0;
+        openAdminModal();
+        showToast('Pintu masuk Mode Admin dibuka.', 'info');
+        return;
+      }
+      logoTapTimer = setTimeout(() => {
+        logoTapCount = 0;
+      }, 3000);
       switchTab('beranda');
     });
 
@@ -4022,8 +4123,34 @@
     if (dom.btnSettingsRescan) {
       dom.btnSettingsRescan.addEventListener('click', () => {
         fetchServerLibrary().then(() => {
+          refreshLyricsLibraryStatus();
           showToast('Pustaka folder musik selesai dipindai ulang.', 'success');
         });
+      });
+    }
+    if (dom.btnSettingsLyricsBackfill) {
+      dom.btnSettingsLyricsBackfill.addEventListener('click', async () => {
+        try {
+          const resp = await fetch('/api/v1/lyrics/backfill', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reset_failed: true })
+          });
+          if (!resp.ok) {
+            showToast('Gagal memulai pengecekan ulang lirik.', 'error');
+            return;
+          }
+          const data = await resp.json();
+          showToast(
+            data.started
+              ? 'Pengecekan ulang lirik dimulai di background.'
+              : 'Pengecekan lirik sedang berjalan di background.',
+            'info'
+          );
+          refreshLyricsLibraryStatus();
+        } catch (_) {
+          showToast('Tidak dapat terhubung ke server untuk cek lirik.', 'error');
+        }
       });
     }
 
@@ -4240,7 +4367,10 @@
     });
 
     if (dom.btnSleepTimer) dom.btnSleepTimer.addEventListener('click', cycleSleepTimer);
+    if (dom.btnNpSleepTimer) dom.btnNpSleepTimer.addEventListener('click', cycleSleepTimer);
     if (dom.btnSettingsSleepTimer) dom.btnSettingsSleepTimer.addEventListener('click', cycleSleepTimer);
+    window.addEventListener('resize', () => updateMobileTabbarIndicator(true));
+    window.addEventListener('orientationchange', () => setTimeout(() => updateMobileTabbarIndicator(true), 80));
 
     // Room Modal & Tab Controls
     const openRoomModal = () => {
@@ -5055,9 +5185,11 @@
       renderNpQueueList(track || null);
     }
 
+    let focusCloseTimer = null;
     function openFocusModal(initialTab) {
       if (!npModal) return;
-      npModal.classList.remove('hidden');
+      clearTimeout(focusCloseTimer);
+      npModal.classList.remove('hidden', 'is-closing');
       document.body.style.overflow = 'hidden';
       if (btnPlayerLyrics) {
         btnPlayerLyrics.classList.add('is-active');
@@ -5065,21 +5197,38 @@
       }
       switchNpSideTab(initialTab || state.npActiveTab || 'lyrics');
       syncNpModal();
+      void npModal.offsetHeight;
+      requestAnimationFrame(() => {
+        npModal.classList.add('is-open');
+      });
       if (btnCloseNp) btnCloseNp.focus();
     }
 
     function closeFocusModal() {
       if (!npModal || npModal.classList.contains('hidden')) return;
-      npModal.classList.add('hidden');
+      clearTimeout(focusCloseTimer);
+      npModal.classList.remove('is-open');
+      npModal.classList.add('is-closing');
       document.body.style.overflow = '';
       if (btnPlayerLyrics) {
         btnPlayerLyrics.classList.remove('is-active');
         btnPlayerLyrics.setAttribute('aria-pressed', 'false');
       }
-      if (btnOpenFocus) {
-        btnOpenFocus.focus();
-      } else if (playerTrigger) {
-        playerTrigger.focus();
+      const prefersReduced =
+        window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const finishClose = () => {
+        npModal.classList.add('hidden');
+        npModal.classList.remove('is-closing');
+        if (btnOpenFocus) {
+          btnOpenFocus.focus();
+        } else if (playerTrigger) {
+          playerTrigger.focus();
+        }
+      };
+      if (prefersReduced) {
+        finishClose();
+      } else {
+        focusCloseTimer = setTimeout(finishClose, 290);
       }
     }
 
@@ -5264,6 +5413,7 @@
     setSwitchUI(dom.btnLyricsTranslate, dom.lyricsTranslateSwitchVisual, prefs.translate);
     setSwitchUI(dom.btnLyricsBlur, dom.lyricsBlurSwitchVisual, prefs.blurInactive);
     setSwitchUI(dom.btnLyricsAnimate, dom.lyricsAnimateSwitchVisual, prefs.animateScale);
+    setSwitchUI(dom.btnLyricsCapsActive, dom.lyricsCapsSwitchVisual, prefs.capsActiveWord);
 
     if (dom.selectLyricsTargetLang) dom.selectLyricsTargetLang.value = prefs.targetLang || 'id';
     if (dom.selectLyricsSize) dom.selectLyricsSize.value = prefs.size || 'normal';
@@ -5291,6 +5441,7 @@
       dom.npLyricsLines.classList.toggle('align-center', prefs.align === 'center');
       dom.npLyricsLines.classList.toggle('no-blur', !prefs.blurInactive);
       dom.npLyricsLines.classList.toggle('no-animate', !prefs.animateScale);
+      dom.npLyricsLines.classList.toggle('caps-active-word', Boolean(prefs.capsActiveWord));
     }
   }
 
@@ -5345,9 +5496,11 @@
           ? 'Kata/Suku Kata'
           : data.sync_type === 'line'
             ? 'Sinkron Baris'
-            : data.sync_type === 'plain'
-              ? 'Teks Biasa'
-              : 'Tidak Ditemukan';
+            : data.sync_type === 'estimated'
+              ? 'Estimasi Sinkron'
+              : data.sync_type === 'plain'
+                ? 'Teks Biasa'
+                : 'Tidak Ditemukan';
       if (dom.npLyricsStatus) {
         dom.npLyricsStatus.textContent = data.source_id && data.source_id !== 'none'
           ? `${data.source_label || data.source_id} · ${syncLabel}${data.cached ? ' · Cache' : ''}`
@@ -5415,6 +5568,33 @@
     } catch (_) {}
   }
 
+  function buildInterpolatedWordTokens(line, nextLine) {
+    const text = (line.text || '').trim();
+    if (!text) return [];
+    const parts = text.split(/(\s+)/).filter((p) => p.length > 0);
+    const wordsOnly = parts.filter((p) => p.trim().length > 0);
+    if (wordsOnly.length === 0) return [];
+    const startMs = Number(line.time_ms) || 0;
+    const fallbackEnd = nextLine ? Math.max(startMs + 1200, Number(nextLine.time_ms) || startMs + 3200) : startMs + 3400;
+    const endMs = line.end_ms && Number(line.end_ms) > startMs + 300 ? Number(line.end_ms) : fallbackEnd;
+    const usable = Math.max(600, endMs - startMs);
+    const totalWeight = wordsOnly.reduce((acc, w) => acc + Math.max(2, w.length), 0);
+    let cursor = startMs;
+    const out = [];
+    parts.forEach((seg) => {
+      if (seg.trim().length === 0) {
+        out.push({ text: seg, isSpace: true, time_ms: cursor, end_ms: cursor });
+      } else {
+        const w = Math.max(2, seg.length);
+        const span = Math.round(usable * (w / totalWeight));
+        const tEnd = Math.min(endMs, cursor + Math.max(120, span));
+        out.push({ text: seg, isSpace: false, time_ms: cursor, end_ms: tEnd });
+        cursor = tEnd;
+      }
+    });
+    return out;
+  }
+
   function renderLyricsLines(preserveScroll) {
     if (!dom.npLyricsLines) return;
     const prevScroll = preserveScroll && dom.npLyricsScroll ? dom.npLyricsScroll.scrollTop : 0;
@@ -5440,7 +5620,11 @@
       return;
     }
 
-    const isSynced = lData.sync_type === 'line' || lData.sync_type === 'word' || lData.sync_type === 'syllable';
+    const isSynced =
+      lData.sync_type === 'line' ||
+      lData.sync_type === 'estimated' ||
+      lData.sync_type === 'word' ||
+      lData.sync_type === 'syllable';
     const prefs = state.lyricsPrefs;
 
     lData.lines.forEach((line, idx) => {
@@ -5465,6 +5649,24 @@
           wSpan.textContent = w.text;
           mainSpan.appendChild(wSpan);
         });
+      } else if (isSynced) {
+        const interp = buildInterpolatedWordTokens(line, lData.lines[idx + 1]);
+        if (interp.length > 0) {
+          interp.forEach((tok) => {
+            if (tok.isSpace) {
+              mainSpan.appendChild(document.createTextNode(tok.text));
+            } else {
+              const wSpan = document.createElement('span');
+              wSpan.className = 'ox-lyric-word';
+              wSpan.dataset.wordTime = String(tok.time_ms);
+              wSpan.dataset.wordEnd = String(tok.end_ms);
+              wSpan.textContent = tok.text;
+              mainSpan.appendChild(wSpan);
+            }
+          });
+        } else {
+          mainSpan.textContent = line.text || '♪';
+        }
       } else {
         mainSpan.textContent = line.text || '♪';
       }
@@ -5530,8 +5732,8 @@
       row.classList.toggle('is-active', idx === activeIdx);
       row.classList.toggle('is-passed', activeIdx >= 0 && idx < activeIdx);
       row.classList.toggle('is-upcoming', idx > activeIdx);
+      const wordSpans = row.querySelectorAll('.ox-lyric-word');
       if (idx === activeIdx) {
-        const wordSpans = row.querySelectorAll('.ox-lyric-word');
         wordSpans.forEach((wEl) => {
           const wt = Number(wEl.dataset.wordTime) || 0;
           const we = Number(wEl.dataset.wordEnd) || wt + 450;
@@ -5539,6 +5741,11 @@
           const isCurrent = curMs >= wt && curMs < we;
           wEl.classList.toggle('is-sung', isSung);
           wEl.classList.toggle('is-current', isCurrent);
+        });
+      } else {
+        wordSpans.forEach((wEl) => {
+          wEl.classList.remove('is-current');
+          wEl.classList.toggle('is-sung', activeIdx >= 0 && idx < activeIdx);
         });
       }
     });
@@ -5551,7 +5758,7 @@
         const targetTop = Math.max(0, targetRow.offsetTop - containerH * 0.36 + targetRow.offsetHeight * 0.5);
         dom.npLyricsScroll.scrollTo({
           top: targetTop,
-          behavior: forceCenter ? 'smooth' : 'smooth'
+          behavior: 'smooth'
         });
       }
     }
@@ -5732,6 +5939,39 @@
         syncLyricsSettingsUI();
       });
     }
+    if (dom.btnLyricsCapsActive) {
+      dom.btnLyricsCapsActive.addEventListener('click', () => {
+        state.lyricsPrefs.capsActiveWord = !state.lyricsPrefs.capsActiveWord;
+        saveLyricsPrefs();
+        syncLyricsSettingsUI();
+      });
+    }
+    if (state.audioEl) {
+      let wordSyncTimer = null;
+      const startWordSync = () => {
+        if (wordSyncTimer) return;
+        wordSyncTimer = setInterval(() => {
+          if (!state.audioEl || state.audioEl.paused) {
+            clearInterval(wordSyncTimer);
+            wordSyncTimer = null;
+            return;
+          }
+          if (dom.npModal && !dom.npModal.classList.contains('hidden')) {
+            updateActiveLyricLine(false);
+          }
+        }, 90);
+      };
+      const stopWordSync = () => {
+        if (wordSyncTimer) {
+          clearInterval(wordSyncTimer);
+          wordSyncTimer = null;
+        }
+      };
+      state.audioEl.addEventListener('play', startWordSync);
+      state.audioEl.addEventListener('pause', stopWordSync);
+      state.audioEl.addEventListener('ended', stopWordSync);
+      if (!state.audioEl.paused) startWordSync();
+    }
     if (dom.btnLyricsOffsetDec) dom.btnLyricsOffsetDec.addEventListener('click', () => adjustLyricsOffset(-100, false));
     if (dom.btnLyricsOffsetInc) dom.btnLyricsOffsetInc.addEventListener('click', () => adjustLyricsOffset(100, false));
     if (dom.btnLyricsOffsetReset) dom.btnLyricsOffsetReset.addEventListener('click', () => adjustLyricsOffset(0, true));
@@ -5842,7 +6082,9 @@
         ? `Panduan Awal · v${guide.version}`
         : mode === 'major'
           ? `Pembaruan Besar · v${guide.version}`
-          : `Pembaruan Minor · v${guide.version}`;
+          : mode === 'patch'
+            ? `Perbaikan Bug · v${guide.version}`
+            : `Pembaruan Minor · v${guide.version}`;
     }
     if (dom.updateGuideTitle) {
       dom.updateGuideTitle.textContent = mode === 'first_run'
@@ -5996,6 +6238,8 @@
       openUpdateGuideModal('major');
     } else if (curr[0] === prev[0] && curr[1] > prev[1]) {
       openUpdateGuideModal('minor');
+    } else if (curr[0] === prev[0] && curr[1] === prev[1] && curr[2] > prev[2]) {
+      openUpdateGuideModal('patch');
     }
   }
 
@@ -6130,11 +6374,24 @@
     initUpdateGuideAndTour();
     initRoomAddMusicModal();
     renderSettingsTab();
+    syncSleepTimerUI();
+    updateMobileTabbarIndicator(true);
     fetchServerHealth();
     fetchServerLibrary();
     fetchRoomsList();
-    fetchAdminStatus().then(() => restoreAdminSession());
+    refreshLyricsLibraryStatus();
+    fetchAdminStatus().then(() => {
+      restoreAdminSession();
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const hash = (window.location.hash || '').toLowerCase();
+        if (params.get('admin') === '1' || hash === '#admin') {
+          openAdminModal();
+        }
+      } catch (_) {}
+    });
     connectWebSocket();
+    setTimeout(() => updateMobileTabbarIndicator(true), 120);
     setTimeout(checkVersionUpdateAndGuide, 350);
   }
 

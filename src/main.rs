@@ -114,6 +114,9 @@ async fn main() -> Result<()> {
     // Spawn periodic storage health check and auto-migrate task
     crate::utils::system::start_storage_health_checker(config.clone(), db.clone());
 
+    // Spawn lightweight background lyrics backfill worker (max 2 attempts per track)
+    crate::server::lyrics::spawn_lyrics_backfill_worker(app_state.clone());
+
     let app = build_router(app_state.clone());
 
     let ip: IpAddr = config

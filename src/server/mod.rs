@@ -79,6 +79,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/thumbnail/:id", get(api::thumbnail_handler))
         .route("/api/v1/artwork/:id", get(api::thumbnail_handler))
         .route("/api/v1/lyrics", get(api::get_lyrics_handler))
+        .route("/api/v1/lyrics/status", get(api::lyrics_library_status_handler))
+        .route("/api/v1/lyrics/backfill", post(api::trigger_lyrics_backfill_handler))
         .route("/api/v1/lyrics/translate", post(api::translate_lyrics_handler))
         .route("/ws", get(ws::ws_handler))
         .route("/*path", get(static_cache::serve_static_asset_handler))

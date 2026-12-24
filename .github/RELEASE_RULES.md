@@ -3,7 +3,7 @@
 Setiap kali merilis versi baru (Canary / Nightly Dev / Beta Candidate / Stable), ikuti langkah wajib berikut agar aplikasi Senandung dan GitHub Releases selalu sinkron dan terbaca oleh sistem auto-update:
 
 1. **Sinkronisasi Versi di Semua File**:
-   - `Cargo.toml` -> `version = "<X.Y.Z>"` (contoh saat ini: `3.5.0`)
+   - `Cargo.toml` -> `version = "<X.Y.Z>"` (contoh saat ini: `3.5.1`)
    - `web/index.html` -> query string `style.css?v=<X.Y.Z>`, `app.js?v=<X.Y.Z>`, badge versi topbar/sidebar/pengaturan
    - `web/sw.js` -> komentar versi header cleanup
    - `web/app.js` -> header versi & objek `APP_RELEASE_GUIDE`
@@ -21,4 +21,4 @@ Setiap kali merilis versi baru (Canary / Nightly Dev / Beta Candidate / Stable),
    - Push ke GitHub: `git push origin main --tags`
 5. **Publikasikan GitHub Release**:
    - Jalankan `gh release create v<X.Y.Z> --title "Senandung v<X.Y.Z>" --notes-file RELEASE_NOTES.md` (tambahkan `--prerelease` untuk Nightly/Beta jika belum siap jadi `Latest`).
-   - Pastikan `.github/workflows/build.yml` tidak meng-hardcode `tag_name` versi lama; gunakan `${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v3.5.0' }}` agar asset binary (`senandung-linux-arm64`, `checksums.txt`, dll.) otomatis terunggah ke rilis terbaru.
+   - Pastikan `.github/workflows/build.yml` tidak meng-hardcode `tag_name` versi lama; gunakan `${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v3.5.1' }}` agar asset binary (`senandung-linux-arm64`, `checksums.txt`, dll.) otomatis terunggah ke rilis terbaru.

@@ -1,8 +1,8 @@
-# Senandung v3.5.0 (Lyrics, Resilient Download & Native Linux Edition)
+# Senandung v3.5.1 (Lyrics, Resilient Download & Native Linux Edition)
 
 > Ultra-Lightweight Self-Hosted Music Server & PWA with Multi-Device Audio Sync
 
-Senandung **v3.5.0** adalah server musik self-hosted berarsitektur **Rust (Axum + Sled)** yang berjalan langsung (*native*) di Linux tanpa container maupun orkestrator eksternal, cocok untuk STB/SBC ARM (`HG680P`, `Odroid`, `Raspberry Pi`), server Debian/Ubuntu, maupun desktop Linux (`x86_64`).
+Senandung **v3.5.1** adalah server musik self-hosted berarsitektur **Rust (Axum + Sled)** yang berjalan langsung (*native*) di Linux tanpa container maupun orkestrator eksternal, cocok untuk STB/SBC ARM (`HG680P`, `Odroid`, `Raspberry Pi`), server Debian/Ubuntu, maupun desktop Linux (`x86_64`).
 
 ---
 
@@ -26,7 +26,7 @@ Senandung **v3.5.0** adalah server musik self-hosted berarsitektur **Rust (Axum 
    - **Admin PIN** (salted SHA-256) hanya melindungi aksi administratif: membuat & menghapus Live Room, menghapus lagu secara permanen dari disk & DB, menghapus playlist kustom, migrasi playlist, serta mengubah Admin PIN.
    - Mendukung setup pertanyaan keamanan untuk reset PIN via web UI (`Lupa Admin PIN?`), serta flag darurat `--reset-admin` melalui terminal Linux.
 6. **3-Tier Caching & Perlindungan SD Card**:
-   - Asset statis dari RAM (`ETag`), cache HTTP & Service Worker PWA (`v3.5.0`), LRU disk cache thumbnail terikat (`SENANDUNG_THUMB_CACHE_MB`), streaming audio chunk **8 KB** dengan HTTP Range penuh (`206` & `416`, tanpa kompresi CPU), dan database `sled` dengan flush berkala 5 detik.
+   - Asset statis dari RAM (`ETag`), cache HTTP & Service Worker PWA (`v3.5.1`), LRU disk cache thumbnail terikat (`SENANDUNG_THUMB_CACHE_MB`), streaming audio chunk **8 KB** dengan HTTP Range penuh (`206` & `416`, tanpa kompresi CPU), dan database `sled` dengan flush berkala 5 detik.
 7. **Antarmuka PWA Onyx (Gelap & Terang, 4 Mode + Auto-Tablet Lanskap)**:
    - Navigasi 5 tab (**Beranda**, **Eksplorasi**, **Playlist**, **Room**, **Pengaturan**), tombol Lirik di Player Bar, animasi sentuh & latar warna ambient dinamis, popup *Apa yang Baru* + *Hybrid Smart Tour* otomatis, serta 4 pilihan mode (**Otomatis**, **Desktop**, **Tablet**, **Ponsel** dengan Auto-Tablet saat ponsel diputar mendatar).
 
@@ -134,7 +134,7 @@ Urutan prioritas konfigurasi: **CLI Flags > OS Environment Variables > File `.en
 
 ---
 
-## REST API Endpoints (v3.5.0)
+## REST API Endpoints (v3.5.1)
 
 | Endpoint | Method | Auth | Deskripsi |
 | :--- | :--- | :--- | :--- |
@@ -144,7 +144,9 @@ Urutan prioritas konfigurasi: **CLI Flags > OS Environment Variables > File `.en
 | `/api/v1/tracks/{id}` | `DELETE` | `X-Admin-Pin` | Hapus lagu secara permanen dari disk, DB, Room, & Playlist |
 | `/api/v1/stream/{track_id}` | `GET` | Publik | Stream audio 8KB dengan HTTP Range (`206` / `416`) |
 | `/api/v1/thumbnail/{id}` | `GET` | Publik | Ambil thumbnail lagu dari LRU disk cache (fallback SVG `no-store`) |
-| `/api/v1/lyrics` | `GET` | Publik | Resolusi lirik sinkron 9 sumber (`.lrc` lokal, Better Lyrics, dll.) |
+| `/api/v1/lyrics` | `GET` | Publik | Resolusi lirik sinkron 9 sumber (`.lrc` lokal valid -> YouTube Music #1 online, dll.) |
+| `/api/v1/lyrics/status` | `GET` | Publik | Ringkasan kelengkapan lirik pustaka (`has_lyrics`, `pending`, `no_lyrics`) |
+| `/api/v1/lyrics/backfill` | `POST` | Publik | Picu pengecekan ulang lirik lagu yang belum tersedia di background (maks 2x) |
 | `/api/v1/lyrics/translate` | `POST` | Publik | Terjemahan & romanisasi baris lirik dengan cache Sled |
 | `/api/v1/download` | `POST` | Publik | Antrekan unduhan baru (fallback 4 opsi x 3 percobaan, terdeduplikasi) |
 | `/api/v1/downloads` | `GET` | Publik | Daftar antrian, progres percobaan langsung, & riwayat unduhan |
@@ -170,7 +172,7 @@ Urutan prioritas konfigurasi: **CLI Flags > OS Environment Variables > File `.en
 ```text
 Senandung/
 ├── .github/workflows/build.yml   # CI/CD build & release multi-arch Linux (x86_64, arm64, armv7l)
-├── Cargo.toml                    # Konfigurasi crate Rust (v3.5.0, sha2, sled, axum)
+├── Cargo.toml                    # Konfigurasi crate Rust (v3.5.1, sha2, sled, axum)
 ├── scripts/
 │   ├── install.sh                # Installer Native Linux (systemd system & --user non-root)
 │   └── uninstall.sh              # Uninstaller systemd unit & opsi --purge

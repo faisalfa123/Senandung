@@ -289,6 +289,17 @@ async fn process_single_job(state: &AppState, job: DownloadJob) {
             };
 
             let _ = state.db.save_track(&track);
+            let lyrics_state = state.clone();
+            let lyrics_track = track.clone();
+            tokio::spawn(async move {
+                let _ = crate::server::lyrics::fetch_and_persist_track_lyrics(
+                    &lyrics_state,
+                    &lyrics_track,
+                    2,
+                    0,
+                )
+                .await;
+            });
             for rid in drain_waiting_rooms(state, &job.youtube_id, job.room_id.as_deref()).await {
                 state.add_track_to_room(&rid, track.clone()).await;
             }
@@ -297,7 +308,7 @@ async fn process_single_job(state: &AppState, job: DownloadJob) {
                 &job,
                 "completed",
                 None,
-                Some("Selesai diunduh".to_string()),
+                Some("Selesai diunduh (lirik otomatis diambil)".to_string()),
                 Some(track),
             )
             .await;

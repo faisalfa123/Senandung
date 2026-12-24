@@ -328,6 +328,8 @@ pub async fn delete_track_handler(
     }
 
     let _ = state.db.delete_track(&track.id);
+    let _ = state.db.delete_lyrics_meta(&track.id);
+    let _ = state.db.clear_cached_lyrics_for_track(&track.id);
     state.remove_track_globally(&track.id).await;
 
     (
@@ -1305,4 +1307,44 @@ pub async fn translate_lyrics_handler(
     }
     let resp = crate::server::lyrics::translate_and_romanize_lines(&state, &req).await;
     (StatusCode::OK, Json(resp)).into_response()
+}
+
+/// GET /api/v1/lyrics/status
+pub async fn lyrics_library_status_handler(State(state): State<AppState>) -> impl IntoResponse {
+    let summary = tokio::task::spawn_blocking(move || {
+        crate::server::lyrics::get_lyrics_library_summary(&state)
+    })
+    .await
+    .unwrap_or(crate::server::lyrics::LyricsLibrarySummary {
+        total: 0,
+        has_lyrics: 0,
+        no_lyrics: 0,
+        pending: 0,
+        scanning: crate::server::lyrics::is_backfill_running(),
+    });
+    (StatusCode::OK, Json(summary)).into_response()
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct BackfillRequest {
+    #[serde(default)]
+    pub reset_failed: bool,
+}
+
+/// POST /api/v1/lyrics/backfill
+pub async fn trigger_lyrics_backfill_handler(
+    State(state): State<AppState>,
+    body: Option<Json<BackfillRequest>>,
+) -> impl IntoResponse {
+    let reset_failed = body.map(|b| b.reset_failed).unwrap_or(false);
+    let started = crate::server::lyrics::trigger_lyrics_backfill(state.clone(), reset_failed);
+    let summary = crate::server::lyrics::get_lyrics_library_summary(&state);
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "started": started,
+            "summary": summary
+        })),
+    )
+        .into_response()
 }
