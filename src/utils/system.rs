@@ -33,6 +33,7 @@ pub struct AppConfig {
     pub admin_pin_seed: Option<String>,
     pub recovery_question_seed: Option<String>,
     pub recovery_answer_seed: Option<String>,
+    pub yt_cookies_file: Option<PathBuf>,
     pub env_file_used: Option<PathBuf>,
 }
 
@@ -151,6 +152,7 @@ impl AppConfig {
         let mut cli_log_dir: Option<PathBuf> = None;
         let mut cli_log_file = false;
         let mut cli_admin_pin: Option<String> = None;
+        let mut cli_cookies_file: Option<PathBuf> = None;
         let mut cli_env_file: Option<PathBuf> = None;
 
         let mut i = 1;
@@ -210,6 +212,10 @@ impl AppConfig {
                     cli_admin_pin = Some(args[i + 1].clone());
                     i += 1;
                 }
+                "--cookies" if i + 1 < args.len() => {
+                    cli_cookies_file = Some(PathBuf::from(&args[i + 1]));
+                    i += 1;
+                }
                 _ => {
                     if let Some((flag, val)) = arg.split_once('=') {
                         match flag {
@@ -228,6 +234,7 @@ impl AppConfig {
                             "--log-dir" => cli_log_dir = Some(PathBuf::from(val)),
                             "--env-file" | "--config" => cli_env_file = Some(PathBuf::from(val)),
                             "--admin-pin" => cli_admin_pin = Some(val.to_string()),
+                            "--cookies" => cli_cookies_file = Some(PathBuf::from(val)),
                             _ => {}
                         }
                     }
@@ -433,6 +440,11 @@ impl AppConfig {
             get_env_value(&["SENANDUNG_RECOVERY_QUESTION"], os_env, &file_env);
         let recovery_answer_seed =
             get_env_value(&["SENANDUNG_RECOVERY_ANSWER"], os_env, &file_env);
+        let yt_cookies_file = cli_cookies_file
+            .or_else(|| {
+                get_env_value(&["SENANDUNG_COOKIES_FILE", "YT_COOKIES_FILE"], os_env, &file_env)
+                    .map(PathBuf::from)
+            });
 
         let cfg = Self {
             host,
@@ -449,16 +461,17 @@ impl AppConfig {
             admin_pin_seed,
             recovery_question_seed,
             recovery_answer_seed,
+            yt_cookies_file,
             env_file_used,
         };
 
         (action, cfg)
     }
 
-    /// Resolves the active music storage path dynamically.
-    /// Automatically reroutes to fallback_music_dir if primary storage is unavailable or unwritable.
+    /// Resolves the active music storage path dynamically using a short-TTL cache
+    /// to prevent SD-card wear and synchronous probe storms on hot API routes.
     pub fn resolve_music_storage(&self) -> StorageStatus {
-        if is_dir_usable(&self.primary_music_dir) {
+        if is_dir_usable_cached(&self.primary_music_dir) {
             StorageStatus {
                 active_path: self.primary_music_dir.clone(),
                 is_fallback: false,
@@ -491,17 +504,19 @@ pub fn print_help() {
           -m, --music-dir <DIR>       Direktori penyimpanan utama file musik\n  \
           --fallback-music-dir <DIR>  Direktori cadangan saat penyimpanan utama tidak terbaca\n  \
           --cache-dir <DIR>           Direktori disk cache thumbnail\n  \
+          --cookies <FILE>            File cookies Netscape untuk yt-dlp (opsional)\n  \
           --env-file, --config <FILE> Path ke file konfigurasi .env\n  \
           --log-file                  Tulis log ke file dengan rotasi maks 2 MB\n  \
           --log-dir <DIR>             Direktori file log (default: /var/log/senandung atau data/logs)\n  \
           --admin-pin <PIN>           Seed Admin PIN awal (hanya berlaku jika belum diatur di DB)\n  \
           --reset-admin               Hapus Admin PIN & pertanyaan keamanan dari database lalu keluar\n  \
-          --check, check, doctor      Periksa dependensi sistem (yt-dlp, ffmpeg, curl), direktori, & port\n  \
+          --check, check, doctor      Periksa dependensi sistem (yt-dlp, ffmpeg, curl, JS runtime), direktori, & port\n  \
           -V, --version               Tampilkan versi Senandung\n  \
           -h, --help                  Tampilkan bantuan ini\n\n\
         ENVIRONMENT VARIABLES:\n  \
           HOST, PORT, DATA_DIR, SENANDUNG_MUSIC_DIR, SENANDUNG_FALLBACK_MUSIC_DIR,\n  \
-          CACHE_DIR, SENANDUNG_LOG_FILE, SENANDUNG_LOG_DIR, SENANDUNG_THUMB_CACHE_MB,\n  \
+          CACHE_DIR, SENANDUNG_COOKIES_FILE, SENANDUNG_BETTER_LYRICS_API_KEY,\n  \
+          SENANDUNG_LOG_FILE, SENANDUNG_LOG_DIR, SENANDUNG_THUMB_CACHE_MB,\n  \
           SENANDUNG_ADMIN_PIN, SENANDUNG_RECOVERY_QUESTION, SENANDUNG_RECOVERY_ANSWER, RUST_LOG",
         env!("CARGO_PKG_VERSION")
     );
@@ -514,6 +529,33 @@ fn find_binary_on_path(bin: &str) -> Option<PathBuf> {
             if candidate.is_file() {
                 return Some(candidate);
             }
+        }
+    }
+    None
+}
+
+/// Detects an available JS runtime for yt-dlp's YouTube challenge solver (EJS).
+pub fn find_js_runtime() -> Option<(&'static str, PathBuf)> {
+    let candidates = [
+        ("deno", "deno"),
+        ("node", "node"),
+        ("quickjs", "qjs"),
+        ("quickjs", "quickjs"),
+        ("bun", "bun"),
+    ];
+    for (runtime_id, bin) in candidates {
+        if let Some(path) = find_binary_on_path(bin) {
+            return Some((runtime_id, path));
+        }
+    }
+    if let Ok(home) = env::var("HOME") {
+        let deno_home = PathBuf::from(&home).join(".deno/bin/deno");
+        if deno_home.is_file() {
+            return Some(("deno", deno_home));
+        }
+        let bun_home = PathBuf::from(&home).join(".bun/bin/bun");
+        if bun_home.is_file() {
+            return Some(("bun", bun_home));
         }
     }
     None
@@ -571,6 +613,21 @@ pub fn run_environment_check(config: &AppConfig) -> i32 {
             None => println!("  [MISS] {:<8} -> tidak ditemukan di PATH", tool),
         }
     }
+    match find_js_runtime() {
+        Some((rt, p)) => println!("  [OK]   js-rt    -> {} ({})", rt, p.display()),
+        None => println!("  [WARN] js-rt    -> tidak ada deno/node/qjs/bun. Disarankan memasang deno agar yt-dlp dapat mengunduh semua format YouTube."),
+    }
+    match &config.yt_cookies_file {
+        Some(path) if path.is_file() => {
+            println!("  [OK]   cookies  -> {}", path.display())
+        }
+        Some(path) => {
+            println!("  [WARN] cookies  -> file tidak ditemukan: {}", path.display())
+        }
+        None => {
+            println!("  [INFO] cookies  -> tidak dikonfigurasi (opsional: SENANDUNG_COOKIES_FILE)")
+        }
+    }
 
     println!("\nPengecekan Port:");
     match config.host.parse::<IpAddr>() {
@@ -620,7 +677,12 @@ pub fn is_dir_usable(dir: &Path) -> bool {
     if fs::create_dir_all(dir).is_err() {
         return false;
     }
-    let probe = dir.join(".senandung_write_probe");
+    let probe_name = format!(
+        ".senandung_probe_{}_{}",
+        std::process::id(),
+        current_epoch_ms()
+    );
+    let probe = dir.join(probe_name);
     match fs::write(&probe, b"ok") {
         Ok(_) => {
             let _ = fs::remove_file(&probe);
@@ -628,6 +690,29 @@ pub fn is_dir_usable(dir: &Path) -> bool {
         }
         Err(_) => false,
     }
+}
+
+pub fn is_dir_usable_cached(dir: &Path) -> bool {
+    use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+
+    static PROBE_CACHE: OnceLock<Mutex<HashMap<PathBuf, (Instant, bool)>>> = OnceLock::new();
+    let cache = PROBE_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let ttl = Duration::from_secs(15);
+
+    if let Ok(guard) = cache.lock() {
+        if let Some((checked_at, ok)) = guard.get(dir) {
+            if checked_at.elapsed() < ttl {
+                return *ok;
+            }
+        }
+    }
+
+    let usable = is_dir_usable(dir);
+    if let Ok(mut guard) = cache.lock() {
+        guard.insert(dir.to_path_buf(), (Instant::now(), usable));
+    }
+    usable
 }
 
 /// Validates that `path` resides strictly inside the configured primary or fallback music directory
@@ -989,6 +1074,7 @@ mod tests {
             admin_pin_seed: None,
             recovery_question_seed: None,
             recovery_answer_seed: None,
+            yt_cookies_file: None,
             env_file_used: None,
         };
 

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# SENANDUNG v3.3.0 (Rust) - Native Linux Installer (System & User Mode)
+# SENANDUNG v3.5.0 (Rust) - Native Linux Installer (System & User Mode)
 # Targets: STB / SBC (DietPi, Armbian ARM64/ARMv7) & Server/Desktop Linux (x86_64)
 # ==============================================================================
 
@@ -30,7 +30,7 @@ run_priv() {
 
 print_usage() {
   cat <<'EOF'
-Senandung Native Linux Installer (v3.3.0)
+Senandung Native Linux Installer (v3.5.0)
 
 Penggunaan:
   ./scripts/install.sh [OPSI]
@@ -194,6 +194,11 @@ else
   echo "  Semua dependensi utama (curl, ffmpeg, yt-dlp) tersedia."
 fi
 
+# Cek JS runtime opsional (disarankan yt-dlp 2026 untuk tantangan YouTube)
+if ! command -v deno >/dev/null 2>&1 && ! command -v node >/dev/null 2>&1 && ! command -v qjs >/dev/null 2>&1 && ! command -v bun >/dev/null 2>&1; then
+  echo "  [INFO] JS runtime (deno/node/qjs) belum terpasang. Disarankan memasang deno agar yt-dlp dapat mengunduh semua format YouTube."
+fi
+
 # 4. Siapkan binary (compile lokal atau download dari GitHub Releases)
 echo "[3/6] Menyiapkan binary Senandung..."
 TMP_BIN=""
@@ -226,7 +231,7 @@ else
       VERSION=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1 || true)
     fi
     if [ -z "$VERSION" ]; then
-      VERSION="v3.3.0"
+      VERSION="v3.5.0"
     fi
   fi
   RELEASE_URL="https://github.com/${REPO}/releases/download/${VERSION}/${ASSET_NAME}"
@@ -277,7 +282,7 @@ fi
 
 write_env_template() {
   cat <<EOF
-# Konfigurasi Native Linux Senandung v3.3.0
+# Konfigurasi Native Linux Senandung v3.5.0
 HOST=${HOST}
 PORT=${PORT}
 DATA_DIR=${DATA_DIR}
@@ -289,6 +294,10 @@ SENANDUNG_THUMB_CACHE_MB=20
 RUST_LOG=warn
 # Opsional: seed Admin PIN awal jika belum pernah diatur di database
 # SENANDUNG_ADMIN_PIN=
+# Opsional: file cookies Netscape untuk yt-dlp jika IP server dibatasi YouTube
+# SENANDUNG_COOKIES_FILE=/etc/senandung/cookies.txt
+# Opsional: API key Better Lyrics (jika punya)
+# SENANDUNG_BETTER_LYRICS_API_KEY=
 EOF
 }
 

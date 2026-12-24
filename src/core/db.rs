@@ -12,6 +12,8 @@ const TRACKS_TREE: &str = "tracks_v3";
 const CUSTOM_PLAYLISTS_TREE: &str = "custom_playlists_v3";
 const ADMIN_TREE: &str = "admin_v3";
 const ADMIN_CONFIG_KEY: &[u8] = b"config";
+const LYRICS_CACHE_TREE: &str = "lyrics_cache_v3";
+const LYRICS_TRANS_TREE: &str = "lyrics_trans_v3";
 
 #[derive(Debug, Serialize, Deserialize)]
 struct PersistedRoom {
@@ -275,6 +277,28 @@ impl Database {
             }
         }
         Ok(updated_count)
+    }
+
+    pub fn get_cached_lyrics(&self, key: &str) -> Result<Option<Vec<u8>>> {
+        let tree = self.db.open_tree(LYRICS_CACHE_TREE)?;
+        Ok(tree.get(key.as_bytes())?.map(|v| v.to_vec()))
+    }
+
+    pub fn save_cached_lyrics(&self, key: &str, bytes: &[u8]) -> Result<()> {
+        let tree = self.db.open_tree(LYRICS_CACHE_TREE)?;
+        tree.insert(key.as_bytes(), bytes)?;
+        Ok(())
+    }
+
+    pub fn get_cached_translation(&self, key: &str) -> Result<Option<Vec<u8>>> {
+        let tree = self.db.open_tree(LYRICS_TRANS_TREE)?;
+        Ok(tree.get(key.as_bytes())?.map(|v| v.to_vec()))
+    }
+
+    pub fn save_cached_translation(&self, key: &str, bytes: &[u8]) -> Result<()> {
+        let tree = self.db.open_tree(LYRICS_TRANS_TREE)?;
+        tree.insert(key.as_bytes(), bytes)?;
+        Ok(())
     }
 }
 

@@ -125,6 +125,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
         None;
     let mut global_rx = state.global_tx.subscribe();
     let mut ntp_samples: Vec<(u64, u64)> = Vec::with_capacity(5);
+    let mut latest_ntp_offset: i64 = 0;
 
     loop {
         tokio::select! {
@@ -152,7 +153,29 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                             joined_room = None;
                         }
                     }
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        if let Some((ref rid, ref handle, _)) = joined_room {
+                            if state.is_room_alive(rid).await {
+                                let mut snap = handle.state.read().await.clone();
+                                snap.ntp_offset_ms = latest_ntp_offset;
+                                let ev = RoomBroadcastEvent::RoomStateSnapshot(snap);
+                                if let Ok(json) = serde_json::to_string(&ev) {
+                                    if ws_sender.send(Message::Text(json)).await.is_err() {
+                                        break;
+                                    }
+                                }
+                            } else {
+                                let del_ev = RoomBroadcastEvent::RoomDeleted {
+                                    room_id: rid.clone(),
+                                };
+                                if let Ok(json) = serde_json::to_string(&del_ev) {
+                                    let _ = ws_sender.send(Message::Text(json)).await;
+                                }
+                                joined_room = None;
+                            }
+                        }
+                        continue;
+                    }
                     Err(broadcast::error::RecvError::Closed) => {
                         joined_room = None;
                     }
@@ -237,6 +260,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                 let ntp_offset = client_timestamp_ms
                                     .map(|c_ts| calculate_ntp_offset(c_ts, server_now))
                                     .unwrap_or(0);
+                                latest_ntp_offset = ntp_offset;
 
                                 let (snapshot_for_client, users_list) = {
                                     let mut r_state = candidate_handle.state.write().await;
@@ -286,6 +310,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                 } else {
                                     calculate_ntp_offset(client_timestamp_ms, server_now)
                                 };
+                                latest_ntp_offset = offset;
 
                                 let pong = NtpPongPayload {
                                     event: "ntp_pong",
@@ -299,9 +324,13 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                             }
 
                             ClientWsAction::Play { track_index, seek_position_sec } => {
-                                let Some((_, ref room_handle, _)) = joined_room else {
+                                let Some((ref room_id, ref room_handle, _)) = joined_room else {
                                     continue;
                                 };
+                                if !state.is_room_alive(room_id).await {
+                                    joined_room = None;
+                                    continue;
+                                }
                                 let sync_event = {
                                     let mut r_state = room_handle.state.write().await;
                                     if r_state.playlist.is_empty() {
@@ -317,6 +346,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                     }
                                     r_state.is_playing = true;
                                     r_state.play_timestamp = target_server_play_timestamp();
+                                    r_state.last_track_ended_ms = 0;
                                     let _ = state.db.save_room_state(&r_state);
 
                                     RoomBroadcastEvent::PlaybackSync {
@@ -332,9 +362,13 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                             }
 
                             ClientWsAction::Pause { seek_position_sec } => {
-                                let Some((_, ref room_handle, _)) = joined_room else {
+                                let Some((ref room_id, ref room_handle, _)) = joined_room else {
                                     continue;
                                 };
+                                if !state.is_room_alive(room_id).await {
+                                    joined_room = None;
+                                    continue;
+                                }
                                 let sync_event = {
                                     let mut r_state = room_handle.state.write().await;
                                     if let Some(pos) = seek_position_sec {
@@ -357,13 +391,22 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                             }
 
                             ClientWsAction::Seek { seek_position_sec } => {
-                                let Some((_, ref room_handle, _)) = joined_room else {
+                                let Some((ref room_id, ref room_handle, _)) = joined_room else {
                                     continue;
                                 };
+                                if !state.is_room_alive(room_id).await {
+                                    joined_room = None;
+                                    continue;
+                                }
                                 let sync_event = {
                                     let mut r_state = room_handle.state.write().await;
                                     r_state.seek_position_sec = seek_position_sec.max(0.0);
-                                    r_state.play_timestamp = target_server_play_timestamp();
+                                    r_state.play_timestamp = if r_state.is_playing {
+                                        target_server_play_timestamp()
+                                    } else {
+                                        current_epoch_ms()
+                                    };
+                                    r_state.last_track_ended_ms = 0;
 
                                     RoomBroadcastEvent::PlaybackSync {
                                         room_id: r_state.room_id.clone(),
@@ -411,9 +454,13 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                             }
 
                             ClientWsAction::SelectTrack { track_index } => {
-                                let Some((_, ref room_handle, _)) = joined_room else {
+                                let Some((ref room_id, ref room_handle, _)) = joined_room else {
                                     continue;
                                 };
+                                if !state.is_room_alive(room_id).await {
+                                    joined_room = None;
+                                    continue;
+                                }
                                 let sync_event = {
                                     let mut r_state = room_handle.state.write().await;
                                     if track_index >= r_state.playlist.len() {
@@ -423,6 +470,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                     r_state.seek_position_sec = 0.0;
                                     r_state.is_playing = true;
                                     r_state.play_timestamp = target_server_play_timestamp();
+                                    r_state.last_track_ended_ms = 0;
                                     let _ = state.db.save_room_state(&r_state);
 
                                     RoomBroadcastEvent::PlaybackSync {
@@ -449,14 +497,19 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                             }
 
                             ClientWsAction::RemoveTrack { track_id } => {
-                                let Some((_, ref room_handle, _)) = joined_room else {
+                                let Some((ref room_id, ref room_handle, _)) = joined_room else {
                                     continue;
                                 };
-                                let delta_event = {
+                                if !state.is_room_alive(room_id).await {
+                                    joined_room = None;
+                                    continue;
+                                }
+                                let events = {
                                     let mut r_state = room_handle.state.write().await;
                                     let Some(pos) = r_state.playlist.iter().position(|t| t.id == track_id) else {
                                         continue;
                                     };
+                                    let active_removed = pos == r_state.current_track_index;
                                     r_state.playlist.remove(pos);
                                     r_state.play_history.clear();
                                     r_state.played_in_shuffle.clear();
@@ -464,25 +517,54 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                                         r_state.current_track_index = 0;
                                         r_state.is_playing = false;
                                         r_state.seek_position_sec = 0.0;
+                                        r_state.play_timestamp = current_epoch_ms();
+                                        r_state.last_track_ended_ms = 0;
                                     } else if pos < r_state.current_track_index {
                                         r_state.current_track_index -= 1;
                                     } else if r_state.current_track_index >= r_state.playlist.len() {
                                         r_state.current_track_index = 0;
                                     }
+                                    let sync_opt = if active_removed || r_state.playlist.is_empty() {
+                                        r_state.seek_position_sec = 0.0;
+                                        r_state.last_track_ended_ms = 0;
+                                        r_state.play_timestamp = if r_state.is_playing {
+                                            target_server_play_timestamp()
+                                        } else {
+                                            current_epoch_ms()
+                                        };
+                                        Some(RoomBroadcastEvent::PlaybackSync {
+                                            room_id: r_state.room_id.clone(),
+                                            current_track_index: r_state.current_track_index,
+                                            is_playing: r_state.is_playing,
+                                            play_timestamp: r_state.play_timestamp,
+                                            seek_position_sec: r_state.seek_position_sec,
+                                            server_now_ms: current_epoch_ms(),
+                                        })
+                                    } else {
+                                        None
+                                    };
                                     let _ = state.db.save_room_state(&r_state);
-                                    RoomBroadcastEvent::PlaylistDeltaUpdated {
+                                    let delta_ev = RoomBroadcastEvent::PlaylistDeltaUpdated {
                                         room_id: r_state.room_id.clone(),
                                         delta: PlaylistDelta::Removed { track_id },
                                         current_track_index: r_state.current_track_index,
-                                    }
+                                    };
+                                    (delta_ev, sync_opt)
                                 };
-                                let _ = room_handle.tx.send(delta_event);
+                                let _ = room_handle.tx.send(events.0);
+                                if let Some(sync_ev) = events.1 {
+                                    let _ = room_handle.tx.send(sync_ev);
+                                }
                             }
 
                             ClientWsAction::ReorderPlaylist { from_index, to_index } => {
-                                let Some((_, ref room_handle, _)) = joined_room else {
+                                let Some((ref room_id, ref room_handle, _)) = joined_room else {
                                     continue;
                                 };
+                                if !state.is_room_alive(room_id).await {
+                                    joined_room = None;
+                                    continue;
+                                }
                                 let delta_event = {
                                     let mut r_state = room_handle.state.write().await;
                                     let len = r_state.playlist.len();

@@ -98,73 +98,228 @@ impl Drop for InFlightGuard {
     }
 }
 
+const MAX_ATTEMPTS_PER_OPTION: u8 = 3;
+
+#[derive(Debug, Clone, Copy)]
+pub struct DownloadStrategy {
+    pub option_num: u8,
+    pub label: &'static str,
+    pub player_client: Option<&'static str>,
+    pub format_selector: &'static str,
+    pub extract_mp3: bool,
+    pub timeout_secs: u64,
+}
+
+pub const DOWNLOAD_STRATEGIES: [DownloadStrategy; 4] = [
+    DownloadStrategy {
+        option_num: 1,
+        label: "Default Auto",
+        player_client: None,
+        format_selector: "bestaudio/best",
+        extract_mp3: true,
+        timeout_secs: 120,
+    },
+    DownloadStrategy {
+        option_num: 2,
+        label: "Android VR / TV",
+        player_client: Some("android_vr,tv_embedded,tv"),
+        format_selector: "bestaudio/best",
+        extract_mp3: true,
+        timeout_secs: 120,
+    },
+    DownloadStrategy {
+        option_num: 3,
+        label: "iOS / MWeb Audio Langsung",
+        player_client: Some("ios,mweb,web_safari"),
+        format_selector: "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best",
+        extract_mp3: false,
+        timeout_secs: 100,
+    },
+    DownloadStrategy {
+        option_num: 4,
+        label: "TV / Embedded Permissive + FFmpeg",
+        player_client: Some("tv,web_embedded,default"),
+        format_selector: "ba/b/worst[acodec!=none]/best",
+        extract_mp3: true,
+        timeout_secs: 120,
+    },
+];
+
+pub fn build_strategy_args(
+    strategy: &DownloadStrategy,
+    output_template: &str,
+    url: &str,
+    js_runtime: Option<(&str, &Path)>,
+    cookies_file: Option<&Path>,
+) -> Vec<String> {
+    let mut args: Vec<String> = vec![
+        "--force-ipv4".into(),
+        "--socket-timeout".into(),
+        "15".into(),
+        "--retries".into(),
+        "2".into(),
+        "--no-playlist".into(),
+        "--no-warnings".into(),
+        "--no-check-certificates".into(),
+    ];
+
+    if let Some((rt_name, rt_path)) = js_runtime {
+        args.push("--js-runtimes".into());
+        args.push(format!("{}:{}", rt_name, rt_path.display()));
+        args.push("--remote-components".into());
+        args.push("ejs:github".into());
+    }
+
+    if let Some(cookies) = cookies_file {
+        if cookies.is_file() {
+            args.push("--cookies".into());
+            args.push(cookies.to_string_lossy().to_string());
+        }
+    }
+
+    if let Some(client) = strategy.player_client {
+        args.push("--extractor-args".into());
+        args.push(format!("youtube:player_client={}", client));
+    }
+
+    args.push("-f".into());
+    args.push(strategy.format_selector.into());
+
+    if strategy.extract_mp3 {
+        args.push("-x".into());
+        args.push("--audio-format".into());
+        args.push("mp3".into());
+        args.push("--audio-quality".into());
+        args.push("128K".into());
+    }
+
+    args.push("-o".into());
+    args.push(output_template.into());
+    args.push(url.into());
+    args
+}
+
+pub fn format_download_failure_summary(last_stderr: &str, has_js_rt: bool, has_cookies: bool) -> String {
+    let trimmed = last_stderr.trim();
+    let snippet: String = trimmed.chars().take(240).collect();
+    let mut hints: Vec<&str> = Vec::new();
+    if trimmed.contains("Requested format is not available") || trimmed.contains("Signature solving failed") || trimmed.contains("n challenge") {
+        if !has_js_rt {
+            hints.push("pasang JS runtime (deno/node/qjs)");
+        }
+        hints.push("perbarui yt-dlp (yt-dlp -U)");
+    }
+    if trimmed.contains("Sign in") || trimmed.contains("bot") || trimmed.contains("403") {
+        if !has_cookies {
+            hints.push("atur SENANDUNG_COOKIES_FILE");
+        }
+    }
+    let hint_suffix = if hints.is_empty() {
+        String::new()
+    } else {
+        format!(" Saran: {}.", hints.join(", "))
+    };
+    format!(
+        "Seluruh 4 opsi (x3 percobaan) gagal mengunduh audio. Galat terakhir: {}.{}",
+        if snippet.is_empty() { "tidak ada detail dari yt-dlp" } else { &snippet },
+        hint_suffix
+    )
+}
+
+async fn drain_waiting_rooms(state: &AppState, youtube_id: &str, primary_room: Option<&str>) -> Vec<String> {
+    let mut rooms = state
+        .pending_download_rooms
+        .lock()
+        .await
+        .remove(youtube_id)
+        .unwrap_or_default();
+    if let Some(rid) = primary_room {
+        if !rid.trim().is_empty() && !rooms.iter().any(|r| r == rid) {
+            rooms.push(rid.to_string());
+        }
+    }
+    rooms
+}
+
 async fn process_single_job(state: &AppState, job: DownloadJob) {
     // Check if track already exists in Sled DB
     if let Ok(Some(existing)) = state.db.get_track(&job.youtube_id) {
         if existing.file_path.exists() {
-            if let Some(ref rid) = job.room_id {
-                state.add_track_to_room(rid, existing.clone()).await;
+            for rid in drain_waiting_rooms(state, &job.youtube_id, job.room_id.as_deref()).await {
+                state.add_track_to_room(&rid, existing.clone()).await;
             }
-            update_task_status(state, &job, "completed", None, Some(existing)).await;
+            update_task_status(state, &job, "completed", None, Some("Sudah tersedia di server".to_string()), Some(existing)).await;
             return;
         }
     }
 
     let Some(_in_flight) = InFlightGuard::acquire(state.in_flight_downloads.clone(), &job.youtube_id).await else {
-        update_task_status(
-            state,
-            &job,
-            "completed",
-            Some("Lagu ini sedang diunduh oleh permintaan lain.".to_string()),
-            None,
-        )
-        .await;
+        // Another active job handles this youtube_id; do NOT emit a bogus completed event.
         return;
     };
 
-    update_task_status(state, &job, "downloading", None, None).await;
-
-    let storage = state.config.resolve_music_storage();
+    let storage = {
+        let cfg = state.config.clone();
+        tokio::task::spawn_blocking(move || cfg.resolve_music_storage())
+            .await
+            .unwrap_or_else(|_| crate::utils::system::StorageStatus {
+                active_path: state.config.fallback_music_dir.clone(),
+                is_fallback: true,
+                primary_configured: state.config.primary_music_dir.clone(),
+            })
+    };
     let target_dir = storage.active_path;
 
-    let mut last_err = None;
-    for attempt in 1..=2 {
-        match execute_yt_dlp_download(&job, &target_dir).await {
-            Ok(file_path) => {
-                let track = Track {
-                    id: job.youtube_id.clone(),
-                    youtube_id: job.youtube_id.clone(),
-                    title: job.title.clone(),
-                    artist: job.artist.clone(),
-                    duration_sec: job.duration_sec,
-                    thumbnail_url: if job.thumbnail_url.starts_with("/api/v1/thumbnail/") {
-                        job.thumbnail_url.clone()
-                    } else {
-                        format!("/api/v1/thumbnail/{}", job.youtube_id)
-                    },
-                    file_path,
-                    added_by: job.requested_by.clone(),
-                    added_at_ms: current_epoch_ms(),
-                };
+    match execute_yt_dlp_download_ladder(state, &job, &target_dir).await {
+        Ok(file_path) => {
+            let track = Track {
+                id: job.youtube_id.clone(),
+                youtube_id: job.youtube_id.clone(),
+                title: job.title.clone(),
+                artist: job.artist.clone(),
+                duration_sec: job.duration_sec,
+                thumbnail_url: if job.thumbnail_url.starts_with("/api/v1/thumbnail/") {
+                    job.thumbnail_url.clone()
+                } else {
+                    format!("/api/v1/thumbnail/{}", job.youtube_id)
+                },
+                file_path,
+                added_by: job.requested_by.clone(),
+                added_at_ms: current_epoch_ms(),
+            };
 
-                let _ = state.db.save_track(&track);
-                if let Some(ref rid) = job.room_id {
-                    state.add_track_to_room(rid, track.clone()).await;
-                }
-                update_task_status(state, &job, "completed", None, Some(track)).await;
-                return;
+            let _ = state.db.save_track(&track);
+            for rid in drain_waiting_rooms(state, &job.youtube_id, job.room_id.as_deref()).await {
+                state.add_track_to_room(&rid, track.clone()).await;
             }
-            Err(e) => {
-                safe_log_error(
-                    &format!("yt-dlp download attempt {} failed for {}", attempt, job.youtube_id),
-                    &e,
-                );
-                last_err = Some(e.to_string());
-            }
+            update_task_status(
+                state,
+                &job,
+                "completed",
+                None,
+                Some("Selesai diunduh".to_string()),
+                Some(track),
+            )
+            .await;
+        }
+        Err(e) => {
+            let _ = drain_waiting_rooms(state, &job.youtube_id, job.room_id.as_deref()).await;
+            let err_msg = e.to_string();
+            safe_log_error(
+                &format!("All 4 download options x3 failed for {}", job.youtube_id),
+                &e,
+            );
+            update_task_status(
+                state,
+                &job,
+                "failed",
+                Some(err_msg),
+                Some("Gagal setelah 4 opsi x 3 percobaan".to_string()),
+                None,
+            )
+            .await;
         }
     }
-
-    update_task_status(state, &job, "failed", last_err, None).await;
 }
 
 async fn update_task_status(
@@ -172,6 +327,7 @@ async fn update_task_status(
     job: &DownloadJob,
     status: &str,
     error: Option<String>,
+    progress_detail: Option<String>,
     track: Option<Track>,
 ) {
     {
@@ -186,6 +342,7 @@ async fn update_task_status(
                 requested_by: job.requested_by.clone(),
                 status: status.to_string(),
                 error: error.clone(),
+                progress_detail: progress_detail.clone(),
                 track: track.clone(),
                 updated_at_ms: current_epoch_ms(),
             },
@@ -193,13 +350,13 @@ async fn update_task_status(
         prune_download_history(&mut downloads);
     }
 
-    // Broadcast via global_tx so both Solo and Room clients receive progress & completion events
+    let broadcast_msg = error.or(progress_detail);
     let _ = state.global_tx.send(RoomBroadcastEvent::DownloadProgress {
         task_id: job.task_id.clone(),
         youtube_id: job.youtube_id.clone(),
         title: job.title.clone(),
         status: status.to_string(),
-        message: error,
+        message: broadcast_msg,
         track,
     });
 }
@@ -257,8 +414,71 @@ fn build_low_priority_command(bin: &str) -> Command {
     }
 }
 
-/// Runs `yt-dlp` natively on Linux with low CPU/I/O priority (`nice -n 19`, optional `ionice -c 3`).
-async fn execute_yt_dlp_download(job: &DownloadJob, target_dir: &PathBuf) -> Result<PathBuf> {
+fn cleanup_partial_downloads(dir: &Path, safe_id: &str) {
+    let bracket_tag = format!("[{}]", safe_id);
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let Some(fname) = path.file_name().map(|n| n.to_string_lossy().to_string()) else {
+                continue;
+            };
+            let matches_id = fname.starts_with(safe_id) || fname.contains(&bracket_tag);
+            let is_partial = fname.ends_with(".part")
+                || fname.ends_with(".ytdl")
+                || fname.ends_with(".temp")
+                || fname.ends_with(".aria2");
+            if matches_id && is_partial {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+}
+
+async fn try_extract_audio_from_container(dir: &Path, safe_id: &str) -> Option<PathBuf> {
+    let bracket_tag = format!("[{}]", safe_id);
+    let entries = std::fs::read_dir(dir).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let fname = path.file_name()?.to_string_lossy();
+        if !(fname.starts_with(safe_id) || fname.contains(&bracket_tag)) {
+            continue;
+        }
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+        if matches!(ext.as_str(), "mp4" | "mkv" | "webm" | "mov") {
+            let out_mp3 = path.with_extension("mp3");
+            let mut ff = build_low_priority_command("ffmpeg");
+            ff.args([
+                "-y",
+                "-i",
+                &path.to_string_lossy(),
+                "-vn",
+                "-b:a",
+                "128k",
+                &out_mp3.to_string_lossy(),
+            ]);
+            if let Ok(Ok(res)) = timeout(Duration::from_secs(90), ff.output()).await {
+                if res.status.success() && out_mp3.is_file() {
+                    let _ = std::fs::remove_file(&path);
+                    return Some(out_mp3);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Runs a 4-option fallback ladder (3 attempts per option) with auto JS runtime & optional cookies.
+async fn execute_yt_dlp_download_ladder(
+    state: &AppState,
+    job: &DownloadJob,
+    target_dir: &Path,
+) -> Result<PathBuf> {
     let safe_id: String = job
         .youtube_id
         .chars()
@@ -266,7 +486,7 @@ async fn execute_yt_dlp_download(job: &DownloadJob, target_dir: &PathBuf) -> Res
         .collect();
 
     if safe_id.is_empty() {
-        return Err(anyhow!("Invalid YouTube ID"));
+        return Err(anyhow!("ID YouTube tidak valid"));
     }
 
     if let Some(found) = find_downloaded_audio_by_id(target_dir, &safe_id) {
@@ -297,74 +517,73 @@ async fn execute_yt_dlp_download(job: &DownloadJob, target_dir: &PathBuf) -> Res
         .to_string();
     let url = format!("https://www.youtube.com/watch?v={}", safe_id);
     let yt_bin = resolve_yt_dlp_binary();
+    let js_runtime = crate::utils::system::find_js_runtime();
+    let cookies_path = state.config.yt_cookies_file.as_deref();
+    let has_cookies = cookies_path.map(|p| p.is_file()).unwrap_or(false);
 
-    // Primary attempt: extract MP3 128K via ffmpeg
-    let mut cmd = build_low_priority_command(&yt_bin);
-    cmd.args([
-        "--force-ipv4",
-        "--socket-timeout",
-        "15",
-        "--retries",
-        "2",
-        "--extractor-args",
-        "youtube:player_client=android,web",
-        "--no-playlist",
-        "--no-warnings",
-        "--no-check-certificates",
-        "-x",
-        "--audio-format",
-        "mp3",
-        "--audio-quality",
-        "128K",
-        "-o",
-        &output_template,
-        &url,
-    ]);
+    let mut last_stderr = String::new();
 
-    let output = timeout(Duration::from_secs(120), cmd.output())
-        .await
-        .context("yt-dlp download timed out after 120 seconds")?
-        .context("Failed to spawn yt-dlp process")?;
+    for strategy in &DOWNLOAD_STRATEGIES {
+        for attempt in 1..=MAX_ATTEMPTS_PER_OPTION {
+            let progress_label = format!(
+                "Opsi {}/4 ({}) · Percobaan {}/{}",
+                strategy.option_num, strategy.label, attempt, MAX_ATTEMPTS_PER_OPTION
+            );
+            update_task_status(
+                state,
+                job,
+                "downloading",
+                None,
+                Some(progress_label),
+                None,
+            )
+            .await;
 
-    if let Some(found) = find_downloaded_audio_by_id(target_dir, &safe_id) {
-        return Ok(found);
+            let args = build_strategy_args(
+                strategy,
+                &output_template,
+                &url,
+                js_runtime.as_ref().map(|(rt, p)| (*rt, p.as_path())),
+                cookies_path,
+            );
+            let mut cmd = build_low_priority_command(&yt_bin);
+            cmd.args(&args);
+
+            match timeout(Duration::from_secs(strategy.timeout_secs), cmd.output()).await {
+                Ok(Ok(output)) => {
+                    if let Some(found) = find_downloaded_audio_by_id(target_dir, &safe_id) {
+                        return Ok(found);
+                    }
+                    if let Some(extracted) = try_extract_audio_from_container(target_dir, &safe_id).await {
+                        return Ok(extracted);
+                    }
+                    let err_text = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                    if !err_text.is_empty() {
+                        last_stderr = err_text;
+                    } else if !output.status.success() {
+                        last_stderr = format!("yt-dlp keluar dengan kode {:?}", output.status.code());
+                    }
+                }
+                Ok(Err(spawn_err)) => {
+                    last_stderr = format!("Gagal menjalankan yt-dlp: {}", spawn_err);
+                }
+                Err(_) => {
+                    last_stderr = format!("Timeout setelah {} detik", strategy.timeout_secs);
+                }
+            }
+
+            cleanup_partial_downloads(target_dir, &safe_id);
+
+            if attempt < MAX_ATTEMPTS_PER_OPTION {
+                let delay_secs = u64::from(attempt);
+                tokio::time::sleep(Duration::from_secs(delay_secs)).await;
+            }
+        }
     }
 
-    // Fallback: download bestaudio directly (m4a/opus) if ffmpeg conversion failed
-    let mut fallback_cmd = build_low_priority_command(&yt_bin);
-    fallback_cmd.args([
-        "--force-ipv4",
-        "--socket-timeout",
-        "15",
-        "--retries",
-        "2",
-        "--extractor-args",
-        "youtube:player_client=android,web",
-        "--no-playlist",
-        "--no-warnings",
-        "--no-check-certificates",
-        "-f",
-        "bestaudio[ext=m4a]/bestaudio",
-        "-o",
-        &output_template,
-        &url,
-    ]);
-
-    let fb_output = timeout(Duration::from_secs(90), fallback_cmd.output())
-        .await
-        .context("yt-dlp bestaudio fallback timed out")?
-        .context("Failed to spawn yt-dlp fallback")?;
-
-    if let Some(found) = find_downloaded_audio_by_id(target_dir, &safe_id) {
-        return Ok(found);
-    }
-
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let fb_stderr = String::from_utf8_lossy(&fb_output.stderr);
     Err(anyhow!(
-        "yt-dlp failed: {} | fallback: {}",
-        stderr.trim(),
-        fb_stderr.trim()
+        "{}",
+        format_download_failure_summary(&last_stderr, js_runtime.is_some(), has_cookies)
     ))
 }
 
@@ -605,4 +824,63 @@ async fn search_via_yt_dlp_fallback(query: &str) -> Result<Vec<SearchResultItem>
         }
     }
     Ok(results)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_four_strategies_and_args_builder() {
+        assert_eq!(DOWNLOAD_STRATEGIES.len(), 4);
+        assert_eq!(MAX_ATTEMPTS_PER_OPTION, 3);
+
+        let rt = Path::new("/usr/local/bin/deno");
+        let tmp = tempfile::tempdir().unwrap();
+        let cookies = tmp.path().join("cookies.txt");
+        std::fs::write(&cookies, "# Netscape HTTP Cookie File\n").unwrap();
+
+        let args1 = build_strategy_args(
+            &DOWNLOAD_STRATEGIES[0],
+            "/tmp/out.%(ext)s",
+            "https://www.youtube.com/watch?v=abc123",
+            Some(("deno", rt)),
+            Some(&cookies),
+        );
+        assert!(args1.contains(&"--js-runtimes".to_string()));
+        assert!(args1.contains(&"deno:/usr/local/bin/deno".to_string()));
+        assert!(args1.contains(&"--cookies".to_string()));
+        assert!(args1.contains(&"-x".to_string()));
+        assert!(!args1.contains(&"--extractor-args".to_string()));
+
+        let args3 = build_strategy_args(
+            &DOWNLOAD_STRATEGIES[2],
+            "/tmp/out.%(ext)s",
+            "https://www.youtube.com/watch?v=abc123",
+            None,
+            None,
+        );
+        assert!(args3.contains(&"youtube:player_client=ios,mweb,web_safari".to_string()));
+        assert!(!args3.contains(&"-x".to_string()));
+        assert!(!args3.contains(&"--cookies".to_string()));
+    }
+
+    #[test]
+    fn test_format_download_failure_summary_hints() {
+        let msg = format_download_failure_summary(
+            "ERROR: [youtube] xyz: Requested format is not available",
+            false,
+            false,
+        );
+        assert!(msg.contains("4 opsi (x3 percobaan)"));
+        assert!(msg.contains("deno"));
+        assert!(msg.contains("yt-dlp -U"));
+
+        let bot_msg = format_download_failure_summary(
+            "Sign in to confirm you're not a bot",
+            true,
+            false,
+        );
+        assert!(bot_msg.contains("SENANDUNG_COOKIES_FILE"));
+    }
 }

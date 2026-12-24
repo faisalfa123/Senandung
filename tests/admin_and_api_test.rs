@@ -56,6 +56,7 @@ fn make_test_state(tmp: &tempfile::TempDir) -> (AppState, std::path::PathBuf) {
         admin_pin_seed: None,
         recovery_question_seed: None,
         recovery_answer_seed: None,
+        yt_cookies_file: None,
         env_file_used: None,
     };
 
@@ -69,6 +70,8 @@ fn make_test_state(tmp: &tempfile::TempDir) -> (AppState, std::path::PathBuf) {
         global_tx,
         thumbnail_cache,
         admin_limiter: Arc::new(Mutex::new(AdminRateLimiter::new())),
+        playlist_lock: Arc::new(Mutex::new(())),
+        pending_download_rooms: Arc::new(Mutex::new(HashMap::new())),
     };
     (state, music_dir)
 }
@@ -798,4 +801,293 @@ async fn test_room_shuffle_and_repeat_modes_ws() {
     assert_eq!(shuf_prev_ev["data"]["current_track_index"], 2);
 }
 
+#[tokio::test]
+async fn test_ws_remove_active_track_emits_playback_sync_and_stops_when_empty() {
+    let tmp = tempdir().unwrap();
+    let (state, music_dir) = make_test_state(&tmp);
+    state.ensure_default_lobby().await;
 
+    for i in 1..=2 {
+        let p = music_dir.join(format!("rm{}.wav", i));
+        fs::write(&p, vec![0u8; 512]).unwrap();
+        let t = Track {
+            id: format!("rm{}", i),
+            youtube_id: format!("rm{}", i),
+            title: format!("RM {}", i),
+            artist: "Tester".to_string(),
+            duration_sec: 12,
+            thumbnail_url: "".to_string(),
+            file_path: p,
+            added_by: "test".to_string(),
+            added_at_ms: i as u64,
+        };
+        state.db.save_track(&t).unwrap();
+        state.add_track_to_room("Lobby", t).await;
+    }
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = build_router(state);
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+
+    let mut ws = connect_ws(addr).await;
+    ws_send_text(
+        &mut ws,
+        &json!({ "action": "join_room", "room_id": "Lobby", "device_name": "ClientA" }).to_string(),
+    )
+    .await;
+    let _snap = ws_read_text(&mut ws).await.unwrap();
+    let _users = ws_read_text(&mut ws).await.unwrap();
+
+    ws_send_text(&mut ws, &json!({ "action": "select_track", "track_index": 0 }).to_string()).await;
+    let play_ev = ws_read_text(&mut ws).await.unwrap();
+    assert_eq!(play_ev["event"], "playback_sync");
+    assert_eq!(play_ev["data"]["is_playing"], true);
+
+    // Removing active track must emit playlist_delta AND playback_sync with seek 0.0
+    ws_send_text(&mut ws, &json!({ "action": "remove_track", "track_id": "rm1" }).to_string()).await;
+    let ev1 = ws_read_text(&mut ws).await.unwrap();
+    let ev2 = ws_read_text(&mut ws).await.unwrap();
+    assert_eq!(ev1["event"], "playlist_delta");
+    assert_eq!(ev2["event"], "playback_sync");
+    assert_eq!(ev2["data"]["seek_position_sec"], 0.0);
+
+    // Removing final track must stop playback
+    ws_send_text(&mut ws, &json!({ "action": "remove_track", "track_id": "rm2" }).to_string()).await;
+    let _delta_empty = ws_read_text(&mut ws).await.unwrap();
+    let sync_empty = ws_read_text(&mut ws).await.unwrap();
+    assert_eq!(sync_empty["event"], "playback_sync");
+    assert_eq!(sync_empty["data"]["is_playing"], false);
+    assert_eq!(sync_empty["data"]["seek_position_sec"], 0.0);
+}
+
+#[tokio::test]
+async fn test_remove_track_globally_updates_play_timestamp() {
+    let tmp = tempdir().unwrap();
+    let (state, music_dir) = make_test_state(&tmp);
+    state.ensure_default_lobby().await;
+
+    for i in 1..=2 {
+        let p = music_dir.join(format!("g{}.wav", i));
+        fs::write(&p, vec![0u8; 256]).unwrap();
+        let t = Track {
+            id: format!("g{}", i),
+            youtube_id: format!("g{}", i),
+            title: format!("G {}", i),
+            artist: "Artis".to_string(),
+            duration_sec: 10,
+            thumbnail_url: "".to_string(),
+            file_path: p,
+            added_by: "test".to_string(),
+            added_at_ms: i as u64,
+        };
+        state.db.save_track(&t).unwrap();
+        state.add_track_to_room("Lobby", t).await;
+    }
+
+    let handle = state.get_room_if_exists("Lobby").await.unwrap();
+    {
+        let mut r = handle.state.write().await;
+        r.current_track_index = 0;
+        r.is_playing = true;
+        r.play_timestamp = 12345;
+        state.db.save_room_state(&r).unwrap();
+    }
+
+    state.remove_track_globally("g1").await;
+
+    let updated = handle.state.read().await;
+    assert_eq!(updated.playlist.len(), 1);
+    assert_ne!(updated.play_timestamp, 12345, "play_timestamp must be refreshed when active track is removed globally");
+    assert_eq!(updated.seek_position_sec, 0.0);
+}
+
+#[tokio::test]
+async fn test_repeat_one_track_ended_debounce() {
+    let tmp = tempdir().unwrap();
+    let (state, music_dir) = make_test_state(&tmp);
+    state.ensure_default_lobby().await;
+
+    let p = music_dir.join("rep.wav");
+    fs::write(&p, vec![0u8; 256]).unwrap();
+    let t = Track {
+        id: "rep1".to_string(),
+        youtube_id: "rep1".to_string(),
+        title: "Repeat Track".to_string(),
+        artist: "Artis".to_string(),
+        duration_sec: 10,
+        thumbnail_url: "".to_string(),
+        file_path: p,
+        added_by: "test".to_string(),
+        added_at_ms: 1,
+    };
+    state.db.save_track(&t).unwrap();
+    state.add_track_to_room("Lobby", t).await;
+
+    let handle = state.get_room_if_exists("Lobby").await.unwrap();
+    let mut rx = handle.tx.subscribe();
+    {
+        let mut r = handle.state.write().await;
+        r.is_playing = true;
+        r.repeat_mode = senandung::core::state::RepeatMode::One;
+        r.last_track_ended_ms = 0;
+        state.db.save_room_state(&r).unwrap();
+    }
+
+    state.handle_room_track_ended("Lobby", 0).await;
+    let first = timeout(Duration::from_millis(300), rx.recv()).await;
+    assert!(first.is_ok(), "First track_ended must trigger repeat");
+
+    // Immediate duplicate within 2.5s debounce window must be dropped
+    state.handle_room_track_ended("Lobby", 0).await;
+    let second = timeout(Duration::from_millis(250), rx.recv()).await;
+    assert!(second.is_err(), "Duplicate track_ended within debounce window must be suppressed");
+}
+
+#[tokio::test]
+async fn test_deleted_room_not_resurrected_and_case_insensitive_lobby_rejected() {
+    let tmp = tempdir().unwrap();
+    let (state, _music_dir) = make_test_state(&tmp);
+    state.ensure_default_lobby().await;
+
+    assert!(state.create_room("lobby").await.is_err(), "Case-insensitive 'lobby' must be rejected");
+    assert!(state.create_room("Studio").await.is_ok());
+    assert!(state.create_room("studio").await.is_err(), "Duplicate case-insensitive room must be rejected");
+
+    assert!(state.delete_room("Studio").await.is_ok());
+    assert!(
+        state.get_room_if_exists("Studio").await.is_none(),
+        "Deleted room must not be resurrected by get_room_if_exists"
+    );
+    assert!(
+        !state.db.room_exists("Studio").unwrap(),
+        "Deleted room must be removed from Sled DB"
+    );
+}
+
+#[tokio::test]
+async fn test_playlist_remove_missing_returns_404_and_migrate_requires_pin() {
+    let tmp = tempdir().unwrap();
+    let (state, _music_dir) = make_test_state(&tmp);
+    state.ensure_default_lobby().await;
+    let app = build_router(state.clone());
+
+    let del_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::DELETE)
+                .uri("/api/v1/playlists/NoSuchPlaylist/tracks/t1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(del_resp.status(), StatusCode::NOT_FOUND);
+    let pls = state.db.load_custom_playlists().unwrap();
+    assert!(
+        !pls.contains_key("NoSuchPlaylist"),
+        "DELETE on non-existent playlist must not create a phantom playlist"
+    );
+
+    // Before Admin PIN setup: 403 Forbidden
+    let mig_resp_unconf = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/migrate-playlists")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"Favorit":[]}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(mig_resp_unconf.status(), StatusCode::FORBIDDEN);
+
+    // After Admin PIN setup: missing X-Admin-Pin header returns 401 Unauthorized
+    let cfg = senandung::core::admin::AdminConfig::new_with_pin("1234");
+    state.db.save_admin_config(&cfg).unwrap();
+    let mig_resp = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/migrate-playlists")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"Favorit":[]}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(mig_resp.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn test_thumbnail_fallback_no_store_and_local_lyrics_endpoint() {
+    let tmp = tempdir().unwrap();
+    let (state, music_dir) = make_test_state(&tmp);
+    state.ensure_default_lobby().await;
+
+    let audio_path = music_dir.join("01 - Senja Tenang.wav");
+    fs::write(&audio_path, vec![0u8; 256]).unwrap();
+    let lrc_path = music_dir.join("01 - Senja Tenang.lrc");
+    fs::write(
+        &lrc_path,
+        "[00:01.00]<00:01.00>Di <00:01.50>ujung <00:02.00>senja\n[00:04.00]Tenang menemani malam\n",
+    )
+    .unwrap();
+
+    state
+        .db
+        .save_track(&Track {
+            id: "lyr1".to_string(),
+            youtube_id: "local_lyr1".to_string(),
+            title: "Senja Tenang".to_string(),
+            artist: "Senandung Test".to_string(),
+            duration_sec: 120,
+            thumbnail_url: "".to_string(),
+            file_path: audio_path,
+            added_by: "test".to_string(),
+            added_at_ms: 1,
+        })
+        .unwrap();
+
+    let app = build_router(state);
+
+    let thumb_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/thumbnail/nonexistent_track_xyz")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(thumb_resp.status(), StatusCode::OK);
+    let cc = thumb_resp
+        .headers()
+        .get(header::CACHE_CONTROL)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(cc.contains("no-store"), "Fallback SVG must use no-store, got: {}", cc);
+
+    let lyr_resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/lyrics?track_id=lyr1&sources=local")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(lyr_resp.status(), StatusCode::OK);
+    let body_bytes = lyr_resp.into_body().collect().await.unwrap().to_bytes();
+    let json_val: Value = serde_json::from_slice(&body_bytes).unwrap();
+    assert_eq!(json_val["source_id"], "local");
+    assert_eq!(json_val["sync_type"], "word");
+    assert_eq!(json_val["lines"].as_array().unwrap().len(), 2);
+    assert!(json_val["lines"][0]["words"].as_array().unwrap().len() >= 3);
+}

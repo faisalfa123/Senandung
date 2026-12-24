@@ -49,6 +49,7 @@ fn make_test_state(tmp: &tempfile::TempDir, music_dir: std::path::PathBuf) -> Ap
         admin_pin_seed: None,
         recovery_question_seed: None,
         recovery_answer_seed: None,
+        yt_cookies_file: None,
         env_file_used: None,
     };
 
@@ -62,6 +63,8 @@ fn make_test_state(tmp: &tempfile::TempDir, music_dir: std::path::PathBuf) -> Ap
         global_tx,
         thumbnail_cache,
         admin_limiter: Arc::new(Mutex::new(AdminRateLimiter::new())),
+        playlist_lock: Arc::new(Mutex::new(())),
+        pending_download_rooms: Arc::new(Mutex::new(HashMap::new())),
     }
 }
 

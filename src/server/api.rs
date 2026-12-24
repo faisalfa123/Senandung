@@ -61,7 +61,14 @@ pub struct DownloadEnqueueResponse {
 }
 
 pub async fn health_handler(State(state): State<AppState>) -> impl IntoResponse {
-    let storage = state.config.resolve_music_storage();
+    let cfg = state.config.clone();
+    let storage = tokio::task::spawn_blocking(move || cfg.resolve_music_storage())
+        .await
+        .unwrap_or_else(|_| crate::utils::system::StorageStatus {
+            active_path: state.config.fallback_music_dir.clone(),
+            is_fallback: true,
+            primary_configured: state.config.primary_music_dir.clone(),
+        });
     let admin_configured = state
         .db
         .load_admin_config()
@@ -114,23 +121,6 @@ pub async fn enqueue_download_handler(
         ));
     }
 
-    // Deduplicate active downloads for the same youtube_id
-    {
-        let downloads = state.downloads.read().await;
-        if let Some(existing) = downloads.values().find(|d| {
-            d.youtube_id == yt_id && (d.status == "queued" || d.status == "downloading")
-        }) {
-            return Ok((
-                StatusCode::OK,
-                Json(DownloadEnqueueResponse {
-                    task_id: existing.task_id.clone(),
-                    status: existing.status.clone(),
-                    room_id: existing.room_id.clone(),
-                }),
-            ));
-        }
-    }
-
     let task_id = Uuid::new_v4().to_string();
     let room_id = req
         .room_id
@@ -153,36 +143,75 @@ pub async fn enqueue_download_handler(
         .filter(|u| !u.trim().is_empty())
         .unwrap_or_else(|| format!("/api/v1/thumbnail/{}", yt_id));
 
+    // Atomic check-and-insert under write lock to prevent TOCTOU duplicate downloads
+    let existing_resp = {
+        let mut downloads = state.downloads.write().await;
+        if let Some(existing) = downloads.values().find(|d| {
+            d.youtube_id == yt_id && (d.status == "queued" || d.status == "downloading")
+        }) {
+            let resp = DownloadEnqueueResponse {
+                task_id: existing.task_id.clone(),
+                status: existing.status.clone(),
+                room_id: room_id.clone().or_else(|| existing.room_id.clone()),
+            };
+            drop(downloads);
+            if let Some(ref rid) = room_id {
+                let mut waiting = state.pending_download_rooms.lock().await;
+                let list = waiting.entry(yt_id.clone()).or_default();
+                if !list.iter().any(|r| r == rid) {
+                    list.push(rid.clone());
+                }
+            }
+            Some(resp)
+        } else {
+            downloads.insert(
+                task_id.clone(),
+                crate::core::state::DownloadTaskStatus {
+                    task_id: task_id.clone(),
+                    youtube_id: yt_id.clone(),
+                    title: title.clone(),
+                    room_id: room_id.clone(),
+                    requested_by: requested_by.clone(),
+                    status: "queued".to_string(),
+                    error: None,
+                    progress_detail: Some("Menunggu antrean unduhan server...".to_string()),
+                    track: None,
+                    updated_at_ms: current_epoch_ms(),
+                },
+            );
+            None
+        }
+    };
+
+    if let Some(existing) = existing_resp {
+        return Ok((StatusCode::OK, Json(existing)));
+    }
+
+    if let Some(ref rid) = room_id {
+        let mut waiting = state.pending_download_rooms.lock().await;
+        let list = waiting.entry(yt_id.clone()).or_default();
+        if !list.iter().any(|r| r == rid) {
+            list.push(rid.clone());
+        }
+    }
+
     let job = DownloadJob {
         task_id: task_id.clone(),
         youtube_id: yt_id.clone(),
-        title: title.clone(),
+        title,
         artist,
         duration_sec: req.duration_sec.unwrap_or(0),
         thumbnail_url,
         room_id: room_id.clone(),
-        requested_by: requested_by.clone(),
+        requested_by,
     };
 
-    {
-        let mut downloads = state.downloads.write().await;
-        downloads.insert(
-            task_id.clone(),
-            crate::core::state::DownloadTaskStatus {
-                task_id: task_id.clone(),
-                youtube_id: yt_id,
-                title,
-                room_id: room_id.clone(),
-                requested_by,
-                status: "queued".to_string(),
-                error: None,
-                track: None,
-                updated_at_ms: current_epoch_ms(),
-            },
-        );
-    }
-
     if state.download_tx.send(job).await.is_err() {
+        let mut downloads = state.downloads.write().await;
+        downloads.remove(&task_id);
+        drop(downloads);
+        let mut waiting = state.pending_download_rooms.lock().await;
+        waiting.remove(&yt_id);
         return Err((
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(serde_json::json!({ "error": "Download worker queue is unavailable" })),
@@ -330,45 +359,73 @@ pub async fn stream_track_handler(
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
         .collect();
 
-    let lookup_track = |id_key: &str| -> Option<std::path::PathBuf> {
-        if let Ok(Some(t)) = state.db.get_track(id_key) {
-            if t.file_path.exists() {
-                return Some(t.file_path);
-            }
-        }
-        if let Ok(all) = state.db.list_all_tracks() {
-            if let Some(found) = all.into_iter().find(|t| {
-                t.id.eq_ignore_ascii_case(id_key) || t.youtube_id.eq_ignore_ascii_case(id_key)
-            }) {
-                if found.file_path.exists() {
-                    return Some(found.file_path);
+    let db_lookup = state.db.clone();
+    let raw_key = raw_trimmed.to_string();
+    let clean_key = clean_id.clone();
+    let found_initial = tokio::task::spawn_blocking(move || {
+        let lookup = |id_key: &str| -> Option<std::path::PathBuf> {
+            if let Ok(Some(t)) = db_lookup.get_track(id_key) {
+                if t.file_path.exists() {
+                    return Some(t.file_path);
                 }
             }
-        }
-        None
-    };
+            if let Ok(all) = db_lookup.list_all_tracks() {
+                if let Some(found) = all.into_iter().find(|t| {
+                    t.id.eq_ignore_ascii_case(id_key) || t.youtube_id.eq_ignore_ascii_case(id_key)
+                }) {
+                    if found.file_path.exists() {
+                        return Some(found.file_path);
+                    }
+                }
+            }
+            None
+        };
+        lookup(&raw_key).or_else(|| lookup(&clean_key))
+    })
+    .await
+    .ok()
+    .flatten();
 
-    let file_path = if let Some(p) = lookup_track(raw_trimmed).or_else(|| lookup_track(&clean_id)) {
+    let file_path = if let Some(p) = found_initial {
         p
     } else {
         let cfg = state.config.clone();
         let db = state.db.clone();
-        let _ = tokio::task::spawn_blocking(move || {
-            crate::utils::system::scan_local_music_dirs(&cfg, &db)
-        })
-        .await;
-
-        if let Some(p) = lookup_track(raw_trimmed).or_else(|| lookup_track(&clean_id)) {
-            p
-        } else {
-            let storage = state.config.resolve_music_storage();
-            let candidate = storage.active_path.join(format!("{}.mp3", clean_id));
-            if candidate.exists() {
-                candidate
+        let raw_key2 = raw_trimmed.to_string();
+        let clean_key2 = clean_id.clone();
+        tokio::task::spawn_blocking(move || {
+            let _ = crate::utils::system::scan_local_music_dirs(&cfg, &db);
+            let lookup = |id_key: &str| -> Option<std::path::PathBuf> {
+                if let Ok(Some(t)) = db.get_track(id_key) {
+                    if t.file_path.exists() {
+                        return Some(t.file_path);
+                    }
+                }
+                if let Ok(all) = db.list_all_tracks() {
+                    if let Some(found) = all.into_iter().find(|t| {
+                        t.id.eq_ignore_ascii_case(id_key) || t.youtube_id.eq_ignore_ascii_case(id_key)
+                    }) {
+                        if found.file_path.exists() {
+                            return Some(found.file_path);
+                        }
+                    }
+                }
+                None
+            };
+            if let Some(p) = lookup(&raw_key2).or_else(|| lookup(&clean_key2)) {
+                p
             } else {
-                state.config.fallback_music_dir.join(format!("{}.mp3", clean_id))
+                let storage = cfg.resolve_music_storage();
+                let candidate = storage.active_path.join(format!("{}.mp3", clean_key2));
+                if candidate.exists() {
+                    candidate
+                } else {
+                    cfg.fallback_music_dir.join(format!("{}.mp3", clean_key2))
+                }
             }
-        }
+        })
+        .await
+        .unwrap_or_else(|_| state.config.fallback_music_dir.join(format!("{}.mp3", clean_id)))
     };
 
     let content_type = crate::utils::system::audio_mime_for_path(&file_path);
@@ -497,11 +554,11 @@ pub async fn thumbnail_handler(
     req_headers: HeaderMap,
 ) -> Response {
     let fallback_svg = || {
-        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" fill="#181818"/><circle cx="80" cy="80" r="34" stroke="#ff0000" stroke-width="4" fill="none"/><circle cx="80" cy="80" r="10" fill="#f1f1f1"/></svg>"##;
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" fill="#1b1918"/><circle cx="80" cy="80" r="34" stroke="#ff4e43" stroke-width="4" fill="none"/><circle cx="80" cy="80" r="10" fill="#faf7f7"/></svg>"##;
         Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, "image/svg+xml")
-            .header(header::CACHE_CONTROL, "public, max-age=86400")
+            .header(header::CACHE_CONTROL, "no-store")
             .body(Body::from(svg))
             .unwrap_or_else(|_| StatusCode::NOT_FOUND.into_response())
     };
@@ -518,7 +575,14 @@ pub async fn thumbnail_handler(
     let entry = if let Some(hit) = cached_opt {
         hit
     } else {
-        let storage = state.config.resolve_music_storage();
+        let cfg = state.config.clone();
+        let storage = tokio::task::spawn_blocking(move || cfg.resolve_music_storage())
+            .await
+            .unwrap_or_else(|_| crate::utils::system::StorageStatus {
+                active_path: state.config.fallback_music_dir.clone(),
+                is_fallback: true,
+                primary_configured: state.config.primary_music_dir.clone(),
+            });
         let Ok(disk_path) = download_thumbnail_to_disk(
             &thumb_cache_dir,
             &clean_id,
@@ -561,7 +625,7 @@ pub async fn thumbnail_handler(
             .header(header::LAST_MODIFIED, entry.last_modified_http)
             .body(Body::from(bytes))
             .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
+        Err(_) => fallback_svg(),
     }
 }
 
@@ -572,6 +636,17 @@ pub async fn thumbnail_handler(
 #[derive(Debug, Deserialize)]
 pub struct CreatePlaylistRequest {
     pub name: String,
+}
+
+fn validate_playlist_name(raw: &str) -> Result<&str, (StatusCode, Json<serde_json::Value>)> {
+    let clean = raw.trim();
+    if clean.is_empty() || clean == "__init__" || clean.chars().count() > 48 {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "Nama playlist tidak valid (1-48 karakter)." })),
+        ));
+    }
+    Ok(clean)
 }
 
 /// GET /api/v1/playlists
@@ -590,14 +665,12 @@ pub async fn create_playlist_handler(
     State(state): State<AppState>,
     Json(payload): Json<CreatePlaylistRequest>,
 ) -> impl IntoResponse {
-    let clean = payload.name.trim();
-    if clean.is_empty() || clean == "__init__" || clean.chars().count() > 48 {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "error": "Nama playlist tidak valid (1-48 karakter)." })),
-        );
-    }
+    let clean = match validate_playlist_name(&payload.name) {
+        Ok(name) => name,
+        Err(err) => return err,
+    };
 
+    let _guard = state.playlist_lock.lock().await;
     match state.db.create_custom_playlist(clean) {
         Ok(created) => {
             let playlists = state.db.load_custom_playlists().unwrap_or_default();
@@ -624,6 +697,12 @@ pub async fn add_playlist_track_handler(
     Path(name): Path<String>,
     Json(track): Json<crate::core::state::Track>,
 ) -> impl IntoResponse {
+    let clean = match validate_playlist_name(&name) {
+        Ok(n) => n.to_string(),
+        Err(err) => return err,
+    };
+
+    let _guard = state.playlist_lock.lock().await;
     let mut playlists = match state.db.load_custom_playlists() {
         Ok(p) => p,
         Err(e) => {
@@ -634,12 +713,12 @@ pub async fn add_playlist_track_handler(
         }
     };
 
-    let list = playlists.entry(name.clone()).or_insert_with(Vec::new);
+    let list = playlists.entry(clean.clone()).or_insert_with(Vec::new);
     if !list.iter().any(|t| t.id == track.id) {
         list.push(track);
     }
 
-    match state.db.save_custom_playlist(&name, list) {
+    match state.db.save_custom_playlist(&clean, list) {
         Ok(_) => (
             StatusCode::OK,
             Json(serde_json::json!({ "status": "ok", "playlist": list })),
@@ -656,6 +735,12 @@ pub async fn remove_playlist_track_handler(
     State(state): State<AppState>,
     Path((name, track_id)): Path<(String, String)>,
 ) -> impl IntoResponse {
+    let clean = match validate_playlist_name(&name) {
+        Ok(n) => n.to_string(),
+        Err(err) => return err,
+    };
+
+    let _guard = state.playlist_lock.lock().await;
     let mut playlists = match state.db.load_custom_playlists() {
         Ok(p) => p,
         Err(e) => {
@@ -666,10 +751,15 @@ pub async fn remove_playlist_track_handler(
         }
     };
 
-    let list = playlists.entry(name.clone()).or_insert_with(Vec::new);
+    let Some(list) = playlists.get_mut(&clean) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "Playlist tidak ditemukan." })),
+        );
+    };
     list.retain(|t| t.id != track_id);
 
-    match state.db.save_custom_playlist(&name, list) {
+    match state.db.save_custom_playlist(&clean, list) {
         Ok(_) => (
             StatusCode::OK,
             Json(serde_json::json!({ "status": "ok", "playlist": list })),
@@ -691,6 +781,7 @@ pub async fn delete_playlist_handler(
         return err_resp.into_response();
     }
 
+    let _guard = state.playlist_lock.lock().await;
     if name == "Favorit" {
         let _ = state.db.save_custom_playlist("Favorit", &[]);
         return (
@@ -714,21 +805,30 @@ pub async fn delete_playlist_handler(
     }
 }
 
-/// POST /api/v1/migrate-playlists
+/// POST /api/v1/migrate-playlists (Admin PIN protected when configured)
 pub async fn migrate_playlists_handler(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(payload): Json<std::collections::HashMap<String, Vec<crate::core::state::Track>>>,
 ) -> impl IntoResponse {
+    if let Err(err_resp) = verify_admin_pin_header(&state, &headers).await {
+        return err_resp.into_response();
+    }
+
+    let _guard = state.playlist_lock.lock().await;
     let mut imported = 0;
     for (name, tracks) in payload {
-        if state.db.save_custom_playlist(&name, &tracks).is_ok() {
-            imported += 1;
+        if let Ok(clean) = validate_playlist_name(&name) {
+            if state.db.save_custom_playlist(clean, &tracks).is_ok() {
+                imported += 1;
+            }
         }
     }
     (
         StatusCode::OK,
         Json(serde_json::json!({ "status": "ok", "imported_count": imported })),
     )
+        .into_response()
 }
 
 // ============================================================================
@@ -1135,4 +1235,74 @@ pub async fn admin_reset_pin_handler(
         StatusCode::OK,
         Json(serde_json::json!({ "status": "ok", "reset": true })),
     )
+}
+
+// ============================================================================
+// Multi-Source Synchronized Lyrics, Translation & Romanization API
+// ============================================================================
+
+#[derive(Debug, Deserialize)]
+pub struct LyricsQuery {
+    pub track_id: String,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub duration_sec: Option<u64>,
+    pub sources: Option<String>,
+    pub source: Option<String>,
+    pub refresh: Option<u8>,
+}
+
+/// GET /api/v1/lyrics?track_id=...&title=...&artist=...&duration_sec=...&sources=...&source=...
+pub async fn get_lyrics_handler(
+    State(state): State<AppState>,
+    Query(query): Query<LyricsQuery>,
+) -> impl IntoResponse {
+    let tid = query.track_id.trim();
+    if tid.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "track_id wajib diisi." })),
+        )
+            .into_response();
+    }
+    let resp = crate::server::lyrics::resolve_lyrics_for_track(
+        &state,
+        tid,
+        query.title.as_deref(),
+        query.artist.as_deref(),
+        query.duration_sec,
+        query.sources.as_deref(),
+        query.source.as_deref(),
+        query.refresh == Some(1),
+    )
+    .await;
+    (StatusCode::OK, Json(resp)).into_response()
+}
+
+/// POST /api/v1/lyrics/translate
+pub async fn translate_lyrics_handler(
+    State(state): State<AppState>,
+    Json(req): Json<crate::server::lyrics::TranslateLyricsRequest>,
+) -> impl IntoResponse {
+    if req.lines.is_empty() {
+        return (
+            StatusCode::OK,
+            Json(crate::server::lyrics::TranslateLyricsResponse {
+                translations: Vec::new(),
+                romanizations: Vec::new(),
+                provider: "Google Translate".to_string(),
+                cached: false,
+            }),
+        )
+            .into_response();
+    }
+    if req.lines.len() > 250 {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "Maksimal 250 baris lirik per permintaan." })),
+        )
+            .into_response();
+    }
+    let resp = crate::server::lyrics::translate_and_romanize_lines(&state, &req).await;
+    (StatusCode::OK, Json(resp)).into_response()
 }

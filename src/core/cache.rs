@@ -86,10 +86,12 @@ impl ThumbnailCache {
 
     /// Checks LRU index without blocking on network downloads.
     pub fn get_cached(&mut self, clean_id: &str) -> Option<CachedThumbnailEntry> {
-        if let Some(existing) = self.cache.get(clean_id) {
-            if existing.path.exists() {
-                return Some(existing.clone());
-            }
+        let existing = self.cache.get(clean_id).cloned()?;
+        if existing.path.exists() {
+            return Some(existing);
+        }
+        if let Some(removed) = self.cache.pop(clean_id) {
+            self.current_size_bytes = self.current_size_bytes.saturating_sub(removed.size_bytes);
         }
         None
     }
@@ -115,7 +117,11 @@ impl ThumbnailCache {
     }
 
     fn insert_with_eviction(&mut self, key: String, entry: CachedThumbnailEntry) {
-        if self.cache.len() >= self.cache.cap().get() && !self.cache.contains(&key) {
+        if let Some(old) = self.cache.pop(&key) {
+            self.current_size_bytes = self.current_size_bytes.saturating_sub(old.size_bytes);
+        }
+
+        if self.cache.len() >= self.cache.cap().get() {
             if let Some((_, evicted)) = self.cache.pop_lru() {
                 self.current_size_bytes = self.current_size_bytes.saturating_sub(evicted.size_bytes);
                 let _ = fs::remove_file(&evicted.path);
@@ -127,12 +133,12 @@ impl ThumbnailCache {
                 break;
             };
             self.current_size_bytes = self.current_size_bytes.saturating_sub(evicted.size_bytes);
-            let _ = fs::remove_file(&evicted.path);
+            if evicted.path != entry.path {
+                let _ = fs::remove_file(&evicted.path);
+            }
         }
 
-        if let Some(old) = self.cache.put(key, entry.clone()) {
-            self.current_size_bytes = self.current_size_bytes.saturating_sub(old.size_bytes);
-        }
+        self.cache.put(key, entry.clone());
         self.current_size_bytes += entry.size_bytes;
     }
 }

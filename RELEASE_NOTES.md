@@ -1,9 +1,45 @@
-# Release Notes - Senandung v3.4.0 (Onyx UI Edition)
+# Release Notes - Senandung v3.5.0 (Lyrics, Resilient Download & Bugfix Edition)
+
+**Tanggal Rilis:** 24 Desember 2026
+**Status:** Native Linux Minor Release (`v3.5.0`)
+
+## Ringkasan Perubahan (v3.5.0)
+
+### 1. Unduhan YouTube 4 Opsi x 3 Percobaan
+- Mengganti strategi tunggal `android,web` pada `src/server/downloader.rs` dengan tangga fallback **4 opsi x 3 percobaan per opsi** (maksimal 12 percobaan): Default Auto, Android VR/TV, iOS/MWeb Audio Langsung, dan TV/Embedded Permissive + FFmpeg.
+- Menambahkan deteksi otomatis JS runtime (`deno`, `node`, `qjs`, `quickjs`, `bun`) beserta `--remote-components ejs:github` serta dukungan cookies opsional (`--cookies` / `SENANDUNG_COOKIES_FILE`).
+- Menampilkan progres langsung `"Opsi X/4 (...) · Percobaan Y/3"` pada antrean unduhan dan tombol kartu Eksplorasi, pembersihan file parsial antar percobaan, serta ringkasan error berbahasa Indonesia yang jelas.
+
+### 2. Tombol Lirik, Panggung Lirik Sinkron 9 Sumber, Romanisasi & Terjemahan
+- Menambahkan backend proxy lirik Rust tanpa dependensi crate baru (`src/server/lyrics.rs`) dengan cache Sled (`lyrics_cache_v3` dan `lyrics_trans_v3`), parser LRC/Enhanced LRC/TTML, dan endpoint `GET /api/v1/lyrics` serta `POST /api/v1/lyrics/translate`.
+- Mendukung **9 penyedia lirik** yang dapat diaktifkan dan diurutkan (`↑`/`↓`) dari Pengaturan: `Lokal (.lrc)`, `Better Lyrics`, `Unison`, `BiniLyrics`, `LRCLib`, `NetEase Cloud Music`, `KuGou (Legato)`, `QQ Music (Portato)`, dan `YouTube Music`.
+- Menambahkan tombol lirik (`#btn-player-lyrics`) di sisi kanan Player Bar Desktop/Tablet serta panel **Lirik** 2 kolom di Mode Fokus dengan animasi skala baris aktif membesar, baris terlewat mengecil/redup, highlight progres kata/suku kata, klik baris untuk seek, tombol `"Kembali ke Lirik Aktif"`, pemilih sumber per lagu, sakelar `Romanisasi`, `Hanya lirik romanisasi`, `Terjemahan`, bahasa tujuan, Gaya Lirik, dan offset global ms.
+
+### 3. Animasi Sentuh & Latar Warna Dinamis
+- Menambahkan transisi tekan taktil pada tombol pemutar, geseran halus pada Prev/Next, morph ikon Play/Pause, efek pop pada tombol Favorit, spring transform pada sakelar, serta animasi masuk tab, modal, dan bottom sheet (tanpa animasi loop tanpa henti dan mematuhi `prefers-reduced-motion`).
+- Menambahkan latar warna ambient dinamis di Mode Fokus yang mengikuti warna dominan sampul lagu.
+
+### 4. Perbaikan Mode Fokus Mobile, 4 Mode Tampilan & Auto-Tablet Lanskap
+- Memperbaiki bug zoom/terpotong di Mode Fokus ponsel (mengubah alignment backdrop ke `flex-start`, memperbaiki grid `minmax(0, 1fr)` dan `min-width: 0`, serta `overflow-wrap: anywhere` untuk judul panjang).
+- Mengganti toggle tampilan menjadi 4 pilihan: **Otomatis**, **Desktop**, **Tablet**, dan **Ponsel**. Saat mode `Ponsel` atau `Otomatis` diputar mendatar (`width > height`, `>=560px`, `<=520px`), tata letak otomatis beralih ke **Mode Tablet** dengan rail ringkas dan Mode Fokus 2 kolom.
+
+### 5. Popup "Apa yang Baru", Panduan Pintar (Hybrid Smart Tour) & Aturan AI
+- Deteksi otomatis versi baru & pengguna pertama (`senandung_last_seen_version`) menampilkan ringkasan perubahan serta panduan interaktif spotlight (dengan fallback kartu tengah untuk layar sempit).
+- Rilis Minor menampilkan tombol `"Mulai Panduan Fitur Baru"` dan `"Panduan Lengkap"`; rilis Major/pertama kali mewajibkan panduan penuh. Menambahkan tombol `"Lihat Apa yang Baru"` dan `"Ulangi Tutorial"` di Pengaturan.
+- Menambahkan aturan wajib pembaruan `APP_RELEASE_GUIDE` di `.antigravity/rules.md` dan `.github/RELEASE_RULES.md`.
+
+### 6. Perbaikan 29 Bug Backend & Frontend
+- **Backend (#1-#11)**: `RecvError::Lagged` mengirim snapshot segar, validasi `is_room_alive`, debounce 2,5 detik `track_ended`, pencegahan duplikasi/kebangkitan room terhapus, `RemoveTrack` mengirim `PlaybackSync`, `remove_track_globally` menyimpan `play_timestamp`, offload probe disk/DB ke `spawn_blocking` + cache TTL 15 detik, dedup unduhan atomik + `pending_download_rooms`, validasi nama playlist + `playlist_lock` + proteksi PIN di `migrate-playlists`, fallback thumbnail `no-store`, dan perbaikan akuntansi LRU cache.
+- **Frontend (#7, #12-#29)**: pemisahan `syncNpProgress()` dari `syncNpModal()`, guard seeking `#np-modal-seek`, koordinasi `pendingRoomPlayTrackId` di Room, `attachOneShotSeek` + `playGeneration` + menjaga mute/volume 0, pembersihan audio/room saat keluar atau room kosong, `AbortController` pencarian Eksplorasi, tracking `myDownloadTaskIds` agar auto-play tidak membajak perangkat lain, seed `ntp_offset_ms` + NTP ping awal instan, perbaikan unlock audio gesture, sinkronisasi kelas sidebar `.collapsed` vs `.expanded-tablet`, penyesuaian `soloTrackIndex` saat hapus lagu & cek `resp.ok` saat buat playlist, aksesibilitas keyboard `#progress-rail`, perbaikan panel antrean unduhan mobile, overflow tablet/mobile topbar, dan perbaikan selector CSS mobile mati.
+
+---
+
+## Senandung v3.4.0 (Onyx UI Edition)
 
 **Tanggal Rilis:** 13 Desember 2026
 **Status:** Native Linux Release (`v3.4.0`)
 
-## Ringkasan Perubahan (v3.4.0)
+### Ringkasan Perubahan (v3.4.0)
 
 ### 1. Pembaruan Antarmuka Onyx (Dark Default & Light Mode)
 - Menghadirkan sistem desain **Onyx** (`#060606`, `#1b1918`, aksen coral-red `#ff4e43`) sebagai tema gelap default serta mode terang (`#fbf7f7`, `#ffffff`, `#d60010`) yang dapat diganti langsung dengan preferensi tersimpan (`senandung_theme`) dan token kontras teruji WCAG AA (`>= 4.5:1`).

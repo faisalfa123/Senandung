@@ -1,5 +1,6 @@
 pub mod api;
 pub mod downloader;
+pub mod lyrics;
 pub mod static_cache;
 pub mod ws;
 
@@ -77,6 +78,8 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/admin/reset-pin", post(api::admin_reset_pin_handler))
         .route("/api/v1/thumbnail/:id", get(api::thumbnail_handler))
         .route("/api/v1/artwork/:id", get(api::thumbnail_handler))
+        .route("/api/v1/lyrics", get(api::get_lyrics_handler))
+        .route("/api/v1/lyrics/translate", post(api::translate_lyrics_handler))
         .route("/ws", get(ws::ws_handler))
         .route("/*path", get(static_cache::serve_static_asset_handler))
         .layer(CompressionLayer::new());

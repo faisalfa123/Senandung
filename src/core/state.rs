@@ -82,6 +82,8 @@ pub struct RoomState {
     pub play_history: Vec<usize>,
     #[serde(skip)]
     pub played_in_shuffle: HashSet<usize>,
+    #[serde(skip)]
+    pub last_track_ended_ms: u64,
 }
 
 impl RoomState {
@@ -99,6 +101,7 @@ impl RoomState {
             repeat_mode: RepeatMode::Off,
             play_history: Vec::new(),
             played_in_shuffle: HashSet::new(),
+            last_track_ended_ms: 0,
         }
     }
 }
@@ -193,7 +196,7 @@ pub struct RoomHandle {
 
 impl RoomHandle {
     pub fn new(initial_state: RoomState) -> Self {
-        let (tx, _) = broadcast::channel(32);
+        let (tx, _) = broadcast::channel(128);
         Self {
             state: Arc::new(RwLock::new(initial_state)),
             tx,
@@ -210,6 +213,8 @@ pub struct DownloadTaskStatus {
     pub requested_by: String,
     pub status: String, // "queued", "downloading", "completed", "failed"
     pub error: Option<String>,
+    #[serde(default)]
+    pub progress_detail: Option<String>,
     pub track: Option<Track>,
     pub updated_at_ms: u64,
 }
@@ -225,6 +230,8 @@ pub struct AppState {
     pub global_tx: broadcast::Sender<RoomBroadcastEvent>,
     pub thumbnail_cache: Arc<Mutex<ThumbnailCache>>,
     pub admin_limiter: Arc<Mutex<AdminRateLimiter>>,
+    pub playlist_lock: Arc<Mutex<()>>,
+    pub pending_download_rooms: Arc<Mutex<HashMap<String, Vec<String>>>>,
 }
 
 pub fn validate_room_name(name: &str) -> Result<String, String> {
@@ -260,6 +267,18 @@ impl AppState {
         }
     }
 
+    pub async fn is_room_alive(&self, room_id: &str) -> bool {
+        let normalized = if room_id.trim().is_empty() {
+            DEFAULT_ROOM_ID
+        } else {
+            room_id.trim()
+        };
+        if normalized == DEFAULT_ROOM_ID {
+            return true;
+        }
+        self.rooms.read().await.contains_key(normalized)
+    }
+
     pub async fn get_room_if_exists(&self, room_id: &str) -> Option<Arc<RoomHandle>> {
         let normalized = if room_id.trim().is_empty() {
             DEFAULT_ROOM_ID
@@ -274,15 +293,16 @@ impl AppState {
             }
         }
 
+        // Acquire write lock BEFORE checking DB to prevent resurrecting concurrently deleted rooms.
+        let mut rooms = self.rooms.write().await;
+        if let Some(handle) = rooms.get(normalized) {
+            return Some(handle.clone());
+        }
+
         let exists_in_db = normalized == DEFAULT_ROOM_ID
             || self.db.room_exists(normalized).unwrap_or(false);
         if !exists_in_db {
             return None;
-        }
-
-        let mut rooms = self.rooms.write().await;
-        if let Some(handle) = rooms.get(normalized) {
-            return Some(handle.clone());
         }
 
         let persisted = self
@@ -299,13 +319,18 @@ impl AppState {
 
     pub async fn create_room(&self, room_id: &str) -> Result<Arc<RoomHandle>, String> {
         let clean = validate_room_name(room_id)?;
-        if self.get_room_if_exists(&clean).await.is_some() {
-            return Err(format!("Room '{}' sudah ada.", clean));
+        if clean.eq_ignore_ascii_case(DEFAULT_ROOM_ID) {
+            return Err(format!("Room '{}' sudah ada.", DEFAULT_ROOM_ID));
         }
 
         let mut rooms = self.rooms.write().await;
-        if rooms.contains_key(&clean) || self.db.room_exists(&clean).unwrap_or(false) {
+        if rooms.keys().any(|k| k.eq_ignore_ascii_case(&clean)) {
             return Err(format!("Room '{}' sudah ada.", clean));
+        }
+        if let Ok(db_ids) = self.db.list_room_ids() {
+            if db_ids.iter().any(|k| k.eq_ignore_ascii_case(&clean)) {
+                return Err(format!("Room '{}' sudah ada.", clean));
+            }
         }
 
         let initial = RoomState::new(&clean);
@@ -326,11 +351,12 @@ impl AppState {
             return Err("Room utama Lobby tidak dapat dihapus.".to_string());
         }
 
-        let removed_handle = {
+        let (removed_handle, existed_in_db) = {
             let mut rooms = self.rooms.write().await;
-            rooms.remove(clean)
+            let removed = rooms.remove(clean);
+            let db_removed = self.db.delete_room_state(clean).unwrap_or(false);
+            (removed, db_removed)
         };
-        let existed_in_db = self.db.delete_room_state(clean).unwrap_or(false);
 
         if let Some(handle) = &removed_handle {
             let _ = handle.tx.send(RoomBroadcastEvent::RoomDeleted {
@@ -506,6 +532,7 @@ impl AppState {
             state.seek_position_sec = 0.0;
             state.is_playing = true;
             state.play_timestamp = target_server_play_timestamp();
+            state.last_track_ended_ms = 0;
             let _ = self.db.save_room_state(&state);
 
             RoomBroadcastEvent::PlaybackSync {
@@ -537,9 +564,15 @@ impl AppState {
         let handle = self.get_room_if_exists(room_id).await?;
         let event = {
             let mut state = handle.state.write().await;
-            if state.playlist.is_empty() || state.current_track_index != finished_index {
+            let now_ms = current_epoch_ms();
+            if state.playlist.is_empty()
+                || !state.is_playing
+                || state.current_track_index != finished_index
+                || now_ms.saturating_sub(state.last_track_ended_ms) < 2500
+            {
                 return None;
             }
+            state.last_track_ended_ms = now_ms;
             let len = state.playlist.len();
             let cur = state.current_track_index.min(len - 1);
 
@@ -670,6 +703,7 @@ impl AppState {
             state.seek_position_sec = 0.0;
             state.is_playing = true;
             state.play_timestamp = target_server_play_timestamp();
+            state.last_track_ended_ms = 0;
             let _ = self.db.save_room_state(&state);
 
             RoomBroadcastEvent::PlaybackSync {
@@ -736,6 +770,8 @@ impl AppState {
                             state.current_track_index = 0;
                             state.is_playing = false;
                             state.seek_position_sec = 0.0;
+                            state.play_timestamp = current_epoch_ms();
+                            state.last_track_ended_ms = 0;
                         } else {
                             state.current_track_index =
                                 state.current_track_index.saturating_sub(removed_before);
@@ -744,6 +780,12 @@ impl AppState {
                             }
                             if active_removed {
                                 state.seek_position_sec = 0.0;
+                                state.last_track_ended_ms = 0;
+                                state.play_timestamp = if state.is_playing {
+                                    target_server_play_timestamp()
+                                } else {
+                                    current_epoch_ms()
+                                };
                             }
                         }
                         let _ = self.db.save_room_state(&state);
@@ -758,7 +800,7 @@ impl AppState {
                                     room_id: state.room_id.clone(),
                                     current_track_index: state.current_track_index,
                                     is_playing: state.is_playing,
-                                    play_timestamp: current_epoch_ms(),
+                                    play_timestamp: state.play_timestamp,
                                     seek_position_sec: state.seek_position_sec,
                                     server_now_ms: current_epoch_ms(),
                                 })
