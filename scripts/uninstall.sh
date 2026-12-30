@@ -2,10 +2,10 @@
 set -euo pipefail
 
 # ==============================================================================
-# SENANDUNG v3.5.2 - Native Linux Uninstaller (System & User Mode)
+# SENANDUNG v3.5.3 - Native Linux Uninstaller (System & User Mode)
 # ==============================================================================
 
-SENANDUNG_VERSION="3.5.2"
+SENANDUNG_VERSION="3.5.3"
 USER_MODE=0
 PURGE=0
 

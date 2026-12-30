@@ -1,4 +1,4 @@
-# PROJECT MAP - SENANDUNG v3.5.2 (Stability, Sync, Batch Playlist & Account Edition)
+# PROJECT MAP - SENANDUNG v3.5.3 (Synced Lyrics 60fps, Split Focus Drawer & Concert Poster Edition)
 
 > **PANDUAN NAVIGASI FILE - GUNAKAN FILE INI UNTUK MENEMUKAN MODUL KUNCI**
 
@@ -17,7 +17,7 @@ Senandung/
 │   ├── server/
 │   │   ├── mod.rs            # Shared build_router (stream route dipisah dari CompressionLayer + auth/me/lyrics)
 │   │   ├── api.rs            # REST API (Auth, Me Sync, Admin PIN, Room CRUD, Playlists, Lyrics, Stream 64KB Range)
-│   │   ├── lyrics.rs         # Proxy lirik 9 sumber (LRC/Enhanced LRC/TTML), romanisasi & terjemahan + cache Sled
+│   │   ├── lyrics.rs         # Proxy lirik 9 sumber (prioritas sinkron asli, pembersih tag LRC, koreksi offset, matching durasi)
 │   │   ├── ws.rs             # WebSocket handler (Solo isolation, Room sync, server_now_ms, device dedup)
 │   │   ├── downloader.rs     # YouTube search (Innertube) & yt-dlp worker (4 opsi x 3 percobaan, JS runtime, cookies)
 │   │   └── static_cache.rs   # Handler file statis UI dari RAM via rust-embed + ETag
@@ -37,15 +37,15 @@ Senandung/
 ├── tests/
 │   ├── streaming_test.rs     # Range 206/416, Cache-Control & zero-compression audio stream tests
 │   └── admin_and_api_test.rs # Admin PIN, Akun/Guest/Legacy Import/Reg Lock, CRUD, WS & Lyrics tests
-├── web/                      # Frontend PWA Onyx UI (Vanilla HTML/CSS/JS, NO framework)
-│   ├── index.html            # Onyx 5-Tab UI, iOS PWA meta, DOM <audio>, Batch Bar, Modals 9-11
-│   ├── app.js                # Audio/MediaSession iOS, persistent Room, SNTP RTT, Guest/Account, Batch & Tour
+├── web/                      # Frontend PWA Onyx Concert Poster UI (Vanilla HTML/CSS/JS, NO framework)
+│   ├── index.html            # Onyx 5-Tab UI, Split Focus Drawer, Category Banner, Tour Arrow, Modals 9-11
+│   ├── app.js                # 60fps Lyrics rAF, Per-Track Paskan, Focus Drawer/Swipe, Smart Band Grouping & 7-Step Tour
 │   ├── sw.js                 # Legacy Service Worker cleanup (unregister & purge cache on upgrade)
-│   └── style.css             # Onyx Dark/Light tokens, locked card widths (180px/154px), batch & auth styles
+│   └── style.css             # Concert Poster Dark/Light tokens, 2-tone ambient, 4:3 crop, split mobile drawer & tour arrow
 ├── scripts/
 │   ├── install.sh            # Native Linux installer (system systemd, --user & senandung-uninstall)
 │   └── uninstall.sh          # Native Linux uninstaller (--user, --purge, --version)
-├── Cargo.toml                # Rust dependencies (v3.5.2)
+├── Cargo.toml                # Rust dependencies (v3.5.3)
 ├── CHANGELOG.md              # Riwayat perubahan per versi (Keep a Changelog)
 ├── PROJECT_MAP.md            # This file
 ├── RELEASE_NOTES.md          # Version release notes

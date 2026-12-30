@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# SENANDUNG v3.5.2 (Rust) - Native Linux Installer (System & User Mode)
+# SENANDUNG v3.5.3 (Rust) - Native Linux Installer (System & User Mode)
 # Targets: STB / SBC (DietPi, Armbian ARM64/ARMv7) & Server/Desktop Linux (x86_64)
 # ==============================================================================
 
@@ -30,7 +30,7 @@ run_priv() {
 
 print_usage() {
   cat <<'EOF'
-Senandung Native Linux Installer (v3.5.2)
+Senandung Native Linux Installer (v3.5.3)
 
 Penggunaan:
   ./scripts/install.sh [OPSI]
@@ -235,7 +235,7 @@ else
       VERSION=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1 || true)
     fi
     if [ -z "$VERSION" ]; then
-      VERSION="v3.5.2"
+      VERSION="v3.5.3"
     fi
   fi
   RELEASE_URL="https://github.com/${REPO}/releases/download/${VERSION}/${ASSET_NAME}"
@@ -274,7 +274,7 @@ if [ -f "scripts/uninstall.sh" ]; then
   SOURCE_UNINSTALL="scripts/uninstall.sh"
 else
   TMP_UNINSTALL=$(mktemp /tmp/senandung-uninstall.XXXXXX)
-  UNINSTALL_TAG="${VERSION:-v3.5.2}"
+  UNINSTALL_TAG="${VERSION:-v3.5.3}"
   if command -v curl >/dev/null 2>&1; then
     if curl -fsSL --retry 2 -o "$TMP_UNINSTALL" "https://github.com/${REPO}/releases/download/${UNINSTALL_TAG}/uninstall.sh" 2>/dev/null ||        curl -fsSL --retry 2 -o "$TMP_UNINSTALL" "https://raw.githubusercontent.com/${REPO}/main/scripts/uninstall.sh" 2>/dev/null; then
       SOURCE_UNINSTALL="$TMP_UNINSTALL"
@@ -312,7 +312,7 @@ fi
 
 write_env_template() {
   cat <<EOF
-# Konfigurasi Native Linux Senandung v3.5.2
+# Konfigurasi Native Linux Senandung v3.5.3
 HOST=${HOST}
 PORT=${PORT}
 DATA_DIR=${DATA_DIR}
@@ -377,7 +377,7 @@ EOF
 else
   run_priv tee "$UNIT_FILE" >/dev/null <<EOF
 [Unit]
-Description=Senandung Music Server (Native Linux v3.5.2)
+Description=Senandung Music Server (Native Linux v3.5.3)
 After=network-online.target
 Wants=network-online.target
 

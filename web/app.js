@@ -1,5 +1,5 @@
-// Senandung v3.5.2 Native Linux Edition:
-// iOS Background Audio + Persistent Room + Batch Playlist + Anti-Stutter Sync + Accounts & Guest
+// Senandung v3.5.3 Native Linux Edition:
+// Synced Lyrics 60fps + Split Focus Drawer + Concert Poster Refresh + Smart Categorization + 7-Step Anti-Overlap Tour
 (() => {
   'use strict';
 
@@ -13,6 +13,7 @@
   const STORAGE_KEY_PLAYBACK_MODES = 'senandung_playback_modes_v3';
   const STORAGE_KEY_LYRICS_PREFS = 'senandung_lyrics_prefs_v2';
   const STORAGE_KEY_LYRICS_PREFS_OLD = 'senandung_lyrics_prefs_v1';
+  const STORAGE_KEY_LYRICS_TRACK_OFFSETS = 'senandung_lyrics_track_offsets_v1';
   const STORAGE_KEY_LAST_VERSION = 'senandung_last_seen_version';
   const STORAGE_KEY_ACTIVE_ROOM = 'senandung_active_room_v1';
   const STORAGE_KEY_SESSION_TOKEN = 'senandung_session_token_v1';
@@ -32,98 +33,126 @@
   ];
 
   const APP_RELEASE_GUIDE = {
-    version: '3.5.2',
+    version: '3.5.3',
     type: 'patch', // 'major' | 'minor' | 'patch'
-    title: 'Perbaikan Bug Senandung v3.5.2',
-    subtitle: 'Audio latar belakang iPhone, Room tahan kunci layar, tambah playlist sekaligus, streaming anti patah-patah, sinkronisasi SNTP lebih presisi, kartu album seragam, serta sistem Akun dan Guest.',
+    title: 'Pembaruan & Penyegaran Senandung v3.5.3',
+    subtitle: 'Sinkronisasi lirik 60fps dengan offset per-lagu dan tombol Paskan, pemisahan layar Fokus Musik dan Panel Detail, penyegaran visual Poster Konser, pengelompokan cerdas Grup Band dan Album, serta panduan 7 langkah anti-tumpang-tindih.',
     changes: [
       {
-        title: 'Audio Layar Mati iPhone & Media Session Lebih Stabil',
-        desc: 'Memakai elemen audio DOM dengan playsinline, meta tag PWA iOS, URL sampul absolut, serta pembaruan posisi Media Session agar pemutaran tetap lancar saat layar dikunci.'
+        title: 'Sinkronisasi Lirik Real-Time 60fps & Offset Per-Lagu (Paskan)',
+        desc: 'Prioritas lirik sinkron asli (suku kata/kata/baris), pembersih tag metadata [ti:]/[ar:]/.lrc, koreksi tanda [offset:], pembaruan highlight 60fps, serta kontrol -250ms/+250ms dan tombol Paskan per lagu.'
       },
       {
-        title: 'Live Room Tidak Keluar Otomatis Saat Layar Mati',
-        desc: 'Mengunci layar atau pindah aplikasi tidak lagi mengeluarkan perangkat ke Mode Solo. Room aktif disimpan lokal dan tersambung ulang otomatis saat perangkat bangun.'
+        title: 'Mode Fokus Musik Terpisah & Panel Detail dengan Bar Pemicu',
+        desc: 'Di ponsel, layar Fokus Musik kini tampil penuh dengan bar penghubung Lirik | Antrean | Info di bawah. Ketuk atau geser ke atas untuk membuka panel detail penuh lengkap dengan mini-header; di desktop tersedia tombol perluas panel.'
       },
       {
-        title: 'Tambah Banyak Lagu ke Playlist Mode Solo',
-        desc: 'Kini tersedia 3 cara cepat: dialog pemilih multi-playlist dari tombol + Playlist, mode Pilih Banyak di Beranda, dan tombol + Tambah Banyak dengan pencarian di tab Playlist.'
+        title: 'Penyegaran Visual Ekspresif Poster Konser & Auto-Crop 4:3',
+        desc: 'Palet ambien 2 warna dinamis dari sampul lagu (tanpa halo ungu bawaan), animasi spring pegas halus, tipografi poster lebih tegas, serta crop otomatis thumbnail YouTube 4:3 agar bebas garis hitam.'
       },
       {
-        title: 'Streaming Anti Patah-Patah & Sinkronisasi SNTP Presisi',
-        desc: 'Ukuran chunk streaming naik ke 64 KB dengan cache privat, jitter buffer 350 ms, pemilihan sampel SNTP berdasar RTT terendah, serta koreksi tempo halus playbackRate agar tidak sering melompat.'
+        title: 'Pengelompokan Cerdas Grup Band & Album di Beranda',
+        desc: 'Menggabungkan variasi nama seperti GuyonWaton Official dan Guyon Waton menjadi satu kategori, menyaring nama label/channel umum (mis. NAGASWARA), dan menampilkan banner kategori aktif dengan tombol Putar Semua.'
       },
       {
-        title: 'Ukuran Kartu Album Seragam di Desktop & Ponsel',
-        desc: 'Judul channel panjang pada rak Album & Folder kini terpotong rapi dengan lebar kartu terkunci (180 px desktop, 154 px ponsel) sehingga semua kotak tampil sama besar.'
+        title: 'Perbaikan Antrean Live Room & Penyempurnaan Mode Terang/Gelap',
+        desc: 'Mengetuk lagu di antrean Live Room kini langsung menunggu komando server agar tidak desync, sementara mode Gelap dan Terang menjaga kontras WCAG AA.'
       },
       {
-        title: 'Sistem Akun (Username + PIN 6 Digit) & Mode Guest Lokal',
-        desc: 'Mode Guest aktif default dan hanya menyimpan playlist serta riwayat di browser lokal. Akun menyinkronkan data antar perangkat, dan Admin dapat mengunci pendaftaran baru.'
+        title: 'Panduan Interaktif 7 Langkah Anti-Tumpang-Tindih',
+        desc: 'Saat menyorot tombol bawah seperti Player Bar atau tab Eksplorasi di ponsel, kartu tutorial selalu mengambang di atas tombol dengan panah penunjuk agar kontrol tidak pernah tertutup.'
       }
     ],
     minorTourSteps: [
       {
         tab: 'beranda',
-        selector: '#btn-toggle-batch-select',
-        title: 'Pilih Banyak Lagu di Beranda',
-        body: 'Aktifkan Pilih Banyak untuk mencentang beberapa lagu sekaligus, lalu masukkan semuanya ke satu atau beberapa playlist.'
+        selector: '#home-sec-band',
+        placement: 'below',
+        protectTarget: false,
+        title: 'Kategori Grup Band & Album Lebih Rapi',
+        body: 'Nama artis yang mirip kini digabung otomatis menjadi satu kartu. Ketuk kartu Band atau Album untuk menyaring daftar lagu lewat banner kategori aktif.'
       },
       {
-        tab: 'playlist',
-        selector: '#btn-playlist-add-many',
-        title: 'Tambah Banyak dari Tab Playlist',
-        body: 'Gunakan tombol + Tambah Banyak di tab Playlist untuk mencari dan menambahkan banyak lagu dalam sekali klik.'
+        tab: 'beranda',
+        selector: '#player-bar',
+        placement: 'above',
+        protectTarget: true,
+        title: 'Player Bar & Mode Fokus Terpisah',
+        body: 'Ketuk pemutar bawah untuk membuka layar Fokus Musik penuh. Di ponsel, bar Lirik | Antrean | Info berada di bawah dan bisa digeser ke atas.'
+      },
+      {
+        tab: 'beranda',
+        selector: '#btn-toggle-batch-select',
+        placement: 'below',
+        protectTarget: true,
+        title: 'Pilih Banyak Lagu ke Playlist',
+        body: 'Aktifkan Pilih Banyak di Beranda untuk mencentang beberapa lagu sekaligus dan memasukkannya ke playlist.'
       },
       {
         tab: 'pengaturan',
         selector: '#btn-open-account-modal',
+        placement: 'below',
+        protectTarget: true,
         title: 'Akun Sinkron & Mode Guest Lokal',
-        body: 'Masuk atau daftar dengan Username + PIN 6 digit agar playlist dan riwayat tersinkron antar perangkat, atau tetap pakai Mode Guest lokal.'
-      },
-      {
-        tab: 'room',
-        selector: '#tab-view-room',
-        title: 'Live Room Tahan Kunci Layar',
-        body: 'Room aktif kini tersimpan otomatis sehingga layar mati atau pindah aplikasi tidak lagi mengeluarkan Anda ke Mode Solo.'
+        body: 'Atur akun Username + PIN 6 digit untuk sinkronisasi playlist dan riwayat antar perangkat, atau tetap memakai Mode Guest lokal.'
       }
     ],
     fullTourSteps: [
       {
         tab: 'beranda',
-        selector: '#home-sec-all-songs',
-        title: 'Beranda, Kartu Seragam & Pilih Banyak',
-        body: 'Jelajahi rak Album & Folder yang rapi serta gunakan tombol Pilih Banyak untuk mengatur playlist dengan cepat.'
-      },
-      {
-        tab: 'eksplorasi',
-        selector: '#explore-query-input, #search-input',
-        title: 'Eksplorasi & Unduhan + Lirik Otomatis',
-        body: 'Cari lagu YouTube dan unduh ke server dengan fallback 4 opsi x 3 percobaan. Lirik otomatis ikut diambil dan disimpan sebagai .lrc.'
-      },
-      {
-        tab: 'playlist',
-        selector: '#tab-view-playlist',
-        title: 'Playlist Multi-Target & Tambah Banyak',
-        body: 'Kelola Favorit dan playlist kustom Anda secara lokal (Guest) atau tersinkron antar perangkat (Akun) dengan tombol + Tambah Banyak.'
-      },
-      {
-        tab: 'room',
-        selector: '#tab-view-room',
-        title: 'Live Room Multi-Perangkat & SNTP Presisi',
-        body: 'Masuk ke Live Room dengan sinkronisasi SNTP RTT rendah, koreksi tempo halus, serta penyambungan ulang otomatis saat perangkat bangun.'
+        selector: '#home-sec-band, #home-sec-album, #home-sec-all-songs',
+        placement: 'below',
+        protectTarget: false,
+        title: 'Beranda & Kategori Grup Band/Album',
+        body: 'Lagu dikelompokkan otomatis per Grup Band dan Album agar tidak terpecah karena nama channel atau label. Ketuk kartu untuk menyaring dan putar semua.'
       },
       {
         tab: 'beranda',
-        selector: '#btn-sleep-timer, #btn-player-lyrics, #btn-open-focus-view',
-        title: 'Sleep Timer, Mode Fokus & Lirik Sinkron',
-        body: 'Atur Sleep Timer langsung dari Player Bar dan buka Mode Fokus dengan lirik default YouTube Music serta panduan kata berjalan.'
+        selector: '#player-bar',
+        placement: 'above',
+        protectTarget: true,
+        title: 'Kontrol Pemutar Bawah',
+        body: 'Kendalikan putar/jeda, geser progres lagu, atau ketuk area judul untuk masuk ke layar Fokus Musik penuh.'
+      },
+      {
+        tab: 'beranda',
+        selector: '#btn-open-focus-view, #player-now-trigger',
+        placement: 'above',
+        protectTarget: true,
+        title: 'Mode Fokus & Bar Pemicu Detail',
+        body: 'Layar Fokus menampilkan sampul dan kontrol penuh. Gunakan bar Lirik | Antrean | Info di bawah untuk membuka lirik sinkron 60fps, tombol Paskan, serta offset per lagu.'
+      },
+      {
+        tab: 'eksplorasi',
+        selector: '#mobile-tabbar [data-tab="eksplorasi"], .ox-sidebar [data-tab="eksplorasi"]',
+        placement: 'above',
+        protectTarget: true,
+        title: 'Tab Eksplorasi & Unduh Otomatis',
+        body: 'Cari lagu YouTube dan unduh langsung ke server lengkap dengan fallback 4 opsi x 3 percobaan serta pengambilan lirik .lrc otomatis.'
+      },
+      {
+        tab: 'playlist',
+        selector: '#mobile-tabbar [data-tab="playlist"], #btn-playlist-add-many, .ox-sidebar [data-tab="playlist"]',
+        placement: 'above',
+        protectTarget: true,
+        title: 'Playlist Pribadi & Tambah Banyak',
+        body: 'Kelola Favorit dan playlist buatan sendiri, lalu gunakan tombol + Tambah Banyak untuk memasukkan puluhan lagu sekaligus.'
+      },
+      {
+        tab: 'room',
+        selector: '#mobile-tabbar [data-tab="room"], #tab-view-room',
+        placement: 'above',
+        protectTarget: true,
+        title: 'Live Room Dengar Bersama',
+        body: 'Buat atau masuk ke Live Room untuk mendengarkan musik sinkron lintas perangkat dengan waktu SNTP yang presisi.'
       },
       {
         tab: 'pengaturan',
-        selector: '#btn-open-account-modal',
-        title: 'Akun, Mode Guest & Kontrol Admin',
-        body: 'Daftar atau masuk akun untuk sinkronisasi playlist dan riwayat. Mode Admin dibuka lewat ketuk logo Senandung 5x untuk mengatur kunci pendaftaran.'
+        selector: '#btn-open-account-modal, #mobile-tabbar [data-tab="pengaturan"]',
+        placement: 'below',
+        protectTarget: true,
+        title: 'Pengaturan, Tema & Akun',
+        body: 'Sesuaikan tema Gelap/Terang, sumber lirik, tata letak Ponsel/Tablet/Desktop, atau masuk akun untuk sinkronisasi riwayat.'
       }
     ]
   };
@@ -283,6 +312,8 @@
     libraryError: '',
     homeFilter: 'all',
     selectedBandFilter: '',
+    selectedCategoryFilter: null,
+    bandDisplayByKey: {},
     localSearchKeyword: '',
     soloQueue: [],
     soloTrackIndex: 0,
@@ -355,9 +386,12 @@
     activeSeekMetaHandler: null,
     isSeekingNp: false,
     npActiveTab: 'lyrics',
+    npDrawerOpen: false,
+    npDetailExpanded: false,
 
     // Lyrics State
     lyricsPrefs: loadLyricsPrefs(),
+    lyricsTrackOffsets: loadLyricsTrackOffsets(),
     lyricsState: {
       trackId: null,
       data: null,
@@ -366,7 +400,8 @@
       activeIndex: -1,
       userScrollUntil: 0,
       translateReqId: 0,
-      fetchSeq: 0
+      fetchSeq: 0,
+      rafId: null
     },
 
     // Smart Tour State
@@ -485,7 +520,22 @@
     btnNpOffsetDec: document.getElementById('btn-np-offset-dec'),
     npOffsetLabel: document.getElementById('np-offset-label'),
     btnNpOffsetInc: document.getElementById('btn-np-offset-inc'),
+    btnNpSyncHere: document.getElementById('btn-np-sync-here'),
     btnNpOpenLyricsSettings: document.getElementById('btn-np-open-lyrics-settings'),
+    npStage: document.querySelector('#now-playing-modal .ox-np-stage'),
+    npArtFrame: document.getElementById('np-art-frame'),
+    npDetailDrawer: document.getElementById('np-detail-drawer'),
+    npMiniHeader: document.getElementById('np-mini-header'),
+    btnNpDrawerHandle: document.getElementById('btn-np-drawer-handle'),
+    npMiniArt: document.getElementById('np-mini-art'),
+    npMiniTitle: document.getElementById('np-mini-title'),
+    npMiniArtist: document.getElementById('np-mini-artist'),
+    btnNpMiniPlay: document.getElementById('btn-np-mini-play'),
+    npMiniIconPlay: document.getElementById('np-mini-icon-play'),
+    npMiniIconPause: document.getElementById('np-mini-icon-pause'),
+    btnNpDrawerCollapse: document.getElementById('btn-np-drawer-collapse'),
+    npDrawerTriggerBar: document.getElementById('np-drawer-trigger-bar'),
+    btnNpExpandDetail: document.getElementById('btn-np-expand-detail'),
 
     lyricsSourcesModal: document.getElementById('lyrics-sources-modal'),
     lyricsSourcesList: document.getElementById('lyrics-sources-list'),
@@ -508,6 +558,7 @@
     tourSpotlightOverlay: document.getElementById('tour-spotlight-overlay'),
     tourSpotlightRing: document.getElementById('tour-spotlight-ring'),
     tourCoachmarkCard: document.getElementById('tour-coachmark-card'),
+    tourCardArrow: document.getElementById('tour-card-arrow'),
     tourStepBadge: document.getElementById('tour-step-badge'),
     tourStepTitle: document.getElementById('tour-step-title'),
     tourStepBody: document.getElementById('tour-step-body'),
@@ -553,6 +604,12 @@
     homeSecBand: document.getElementById('home-sec-band'),
     homeBandCarousel: document.getElementById('home-band-carousel'),
     btnClearBandFilter: document.getElementById('btn-clear-band-filter'),
+    homeCategoryBanner: document.getElementById('home-category-banner'),
+    homeCategoryKicker: document.getElementById('home-category-kicker'),
+    homeCategoryTitle: document.getElementById('home-category-title'),
+    homeCategoryCount: document.getElementById('home-category-count'),
+    btnCategoryPlayAll: document.getElementById('btn-category-play-all'),
+    btnCategoryClear: document.getElementById('btn-category-clear'),
     homeSecHistory: document.getElementById('home-sec-history'),
     homeHistoryCarousel: document.getElementById('home-history-carousel'),
     historyEmptyState: document.getElementById('history-empty-state'),
@@ -2180,6 +2237,7 @@
       dom.nowPlayingTitle.textContent = 'Pilih lagu di Beranda untuk memutar';
       dom.nowPlayingArtist.textContent = state.inRoom ? `Live Room: ${state.roomId}` : 'Mode Solo Aktif';
       dom.nowPlayingArtwork.src = DEFAULT_ARTWORK_SVG;
+      dom.nowPlayingArtwork.classList.remove('is-yt-letterbox');
       dom.timeDuration.textContent = '0:00';
       refreshLikeButtonState(null);
       updateTransportButtonsUI(false);
@@ -2193,6 +2251,13 @@
     dom.nowPlayingTitle.textContent = track.title;
     dom.nowPlayingArtist.textContent = `${track.artist} • ${modeTag}`;
     dom.nowPlayingArtwork.src = track.thumbnail_url || DEFAULT_ARTWORK_SVG;
+    dom.nowPlayingArtwork.onerror = () => {
+      dom.nowPlayingArtwork.src = DEFAULT_ARTWORK_SVG;
+      dom.nowPlayingArtwork.classList.remove('is-yt-letterbox');
+    };
+    if (typeof window.__senandungApplyArtworkCrop === 'function') {
+      window.__senandungApplyArtworkCrop(dom.nowPlayingArtwork);
+    }
     const effDur = getEffectiveTrackDurationSec(track);
     if (effDur > 0) {
       dom.timeDuration.textContent = formatSeconds(effDur);
@@ -2451,45 +2516,213 @@
   // ==========================================================================
   // 6. BERANDA CATEGORIZATION & PERMANENT TRACK DELETE (ADMIN)
   // ==========================================================================
-  function extractAlbumName(track) {
-    if (track.file_path && typeof track.file_path === 'string') {
+  const GENERIC_CHANNEL_PATTERNS = [
+    /^koleksi\s*(lokal|stb)$/i,
+    /^youtube\s*music$/i,
+    /^unknown(\s*artist)?$/i,
+    /\bnagaswara\b/i,
+    /\bmusica\s*studio'?s?\b/i,
+    /\baquarius\b/i,
+    /\btrinity\s*optima\b/i,
+    /\bsony\s*music\b/i,
+    /\buniversal\s*music\b/i,
+    /\bwarner\s*music\b/i,
+    /\bhits\s*records\b/i,
+    /\bpelangi\s*records\b/i,
+    /\bfalcon\s*music\b/i,
+    /\bpro-?m\b/i,
+    /\bindomusikgram\b/i,
+    /\bindonesian\s*music\s*channel\b/i,
+    /\bofficial\s*music\s*video\b/i,
+    /\bmusic\s*channel\b/i,
+    /\bkaraoke\b/i,
+    /\b(lyrics?|lirik)\b/i,
+    /\bsmtown\b/i,
+    /\bjyp(\s*entertainment)?\b/i,
+    /\bhybe(\s*labels)?\b/i,
+    /\byg\s*entertainment\b/i,
+    /\bvevo\b/i,
+    /\btopic\s*channel\b/i
+  ];
+
+  function isLabelOrGenericChannel(name) {
+    const raw = String(name || '').trim();
+    if (!raw) return true;
+    return GENERIC_CHANNEL_PATTERNS.some((rx) => rx.test(raw));
+  }
+
+  function cleanArtistDisplayName(raw) {
+    let s = String(raw || '').trim();
+    if (!s) return '';
+    s = s.replace(/\s+(?:feat\.?|ft\.?|featuring)\b.*$/i, '').trim();
+    s = s.replace(/\s+x\s+.*$/i, '').trim();
+    for (let i = 0; i < 2; i += 1) {
+      s = s
+        .replace(/\s*-\s*Topic$/i, '')
+        .replace(/\s+Official\s+Music\s+Video$/i, '')
+        .replace(/\s+Official\s+Video$/i, '')
+        .replace(/\s+Official\s+Audio$/i, '')
+        .replace(/\s+Official\s+Channel$/i, '')
+        .replace(/\s+Official$/i, '')
+        .replace(/\s+VEVO$/i, '')
+        .replace(/\s+Music\s+Channel$/i, '')
+        .replace(/\s+Records$/i, '')
+        .replace(/\s+Channel$/i, '')
+        .replace(/\s+TV$/i, '')
+        .trim();
+    }
+    return s.replace(/\s{2,}/g, ' ').trim();
+  }
+
+  function canonicalBandKey(display) {
+    const key = String(display || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    return key || 'koleksilokal';
+  }
+
+  function formatPreferredBandDisplay(variants) {
+    if (!Array.isArray(variants) || variants.length === 0) return 'Koleksi Lokal';
+    const counts = new Map();
+    variants.forEach((v) => {
+      const clean = String(v || '').trim();
+      if (!clean) return;
+      counts.set(clean, (counts.get(clean) || 0) + 1);
+    });
+    const ranked = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+    const withSpace = ranked.find(([label]) => /\s/.test(label));
+    if (withSpace) return withSpace[0];
+    const base = ranked[0] ? ranked[0][0] : 'Koleksi Lokal';
+    // Split CamelCase words like "GuyonWaton" -> "Guyon Waton" while preserving "d'Masiv" / "iKON"
+    return base.replace(/([a-z]{2,})([A-Z][a-z]{2,})/g, '$1 $2');
+  }
+
+  function extractRawBandCandidate(track) {
+    const rawArtist = String((track && track.artist) || '').trim();
+    if (rawArtist && !isLabelOrGenericChannel(rawArtist)) {
+      const cleaned = cleanArtistDisplayName(rawArtist);
+      if (cleaned && !isLabelOrGenericChannel(cleaned)) return cleaned;
+    }
+    const rawTitle = String((track && track.title) || '').trim();
+    if (rawTitle.includes(' - ')) {
+      const parts = rawTitle.split(' - ').map((p) => p.trim()).filter(Boolean);
+      for (let i = 0; i < parts.length - 1; i += 1) {
+        if (!isLabelOrGenericChannel(parts[i])) {
+          const cleaned = cleanArtistDisplayName(parts[i]);
+          if (cleaned && !isLabelOrGenericChannel(cleaned)) return cleaned;
+        }
+      }
+    }
+    if (rawArtist && !/^koleksi\s*(lokal|stb)$/i.test(rawArtist) && !/^youtube\s*music$/i.test(rawArtist)) {
+      const fallback = cleanArtistDisplayName(rawArtist);
+      if (fallback) return fallback;
+    }
+    return 'Koleksi Lokal';
+  }
+
+  function rebuildBandDisplayCache() {
+    const variantsByKey = new Map();
+    (state.libraryTracks || []).forEach((tr) => {
+      const candidate = extractRawBandCandidate(tr);
+      const key = canonicalBandKey(candidate);
+      if (!variantsByKey.has(key)) variantsByKey.set(key, []);
+      variantsByKey.get(key).push(candidate);
+    });
+    const resolved = {};
+    variantsByKey.forEach((variants, key) => {
+      resolved[key] = key === 'koleksilokal' ? 'Koleksi Lokal' : formatPreferredBandDisplay(variants);
+    });
+    state.bandDisplayByKey = resolved;
+  }
+
+  function extractBandInfo(track) {
+    const candidate = extractRawBandCandidate(track);
+    const key = canonicalBandKey(candidate);
+    const mapped = state.bandDisplayByKey && state.bandDisplayByKey[key];
+    return {
+      key,
+      display: mapped || (key === 'koleksilokal' ? 'Koleksi Lokal' : candidate)
+    };
+  }
+
+  function extractBandName(track) {
+    return extractBandInfo(track).display;
+  }
+
+  function extractAlbumInfo(track) {
+    if (track && track.file_path && typeof track.file_path === 'string') {
       const parts = track.file_path.split('/').filter(Boolean);
       if (parts.length >= 2) {
         const parentFolder = parts[parts.length - 2];
         if (
           parentFolder &&
-          parentFolder !== 'senandung' &&
-          parentFolder !== 'tracks' &&
-          parentFolder !== 'hdd1' &&
-          parentFolder !== 'Music'
+          !/^(senandung|tracks|hdd1|music|audio|downloads)$/i.test(parentFolder)
         ) {
-          return parentFolder;
+          return {
+            key: `folder:${parentFolder.toLowerCase()}`,
+            label: parentFolder,
+            bandDisplay: extractBandName(track)
+          };
         }
       }
     }
-    const cleanArtist = (track.artist || 'Koleksi Lokal').trim();
-    return cleanArtist === 'Koleksi Lokal' || cleanArtist === 'Koleksi STB'
-      ? 'Album Koleksi Lokal'
-      : `Terbaik ${cleanArtist}`;
+    const band = extractBandInfo(track);
+    return {
+      key: `band:${band.key}`,
+      label: band.key === 'koleksilokal' ? 'Album Koleksi Lokal' : `Terbaik ${band.display}`,
+      bandDisplay: band.display
+    };
   }
 
-  function extractBandName(track) {
-    const rawArtist = (track.artist || '').trim();
+  function extractAlbumName(track) {
+    return extractAlbumInfo(track).label;
+  }
+
+  function setActiveCategoryFilter(category) {
+    const prev = state.selectedCategoryFilter;
     if (
-      rawArtist &&
-      rawArtist !== 'Koleksi Lokal' &&
-      rawArtist !== 'Koleksi STB' &&
-      rawArtist !== 'YouTube Music'
+      prev &&
+      category &&
+      prev.type === category.type &&
+      prev.key === category.key
     ) {
-      return rawArtist.replace(/\s+Official$/i, '').trim();
+      clearActiveCategoryFilter();
+      return;
     }
-    if (track.title && track.title.includes(' - ')) {
-      return track.title.split(' - ')[0].trim();
+    state.selectedCategoryFilter = category ? { ...category } : null;
+    state.selectedBandFilter = category && category.type === 'band' ? category.key : '';
+    state.localSearchKeyword = '';
+    if (dom.localSongFilterInput) dom.localSongFilterInput.value = '';
+    if (dom.btnClearBandFilter) {
+      dom.btnClearBandFilter.classList.toggle('hidden', !state.selectedCategoryFilter);
     }
-    return 'Koleksi Lokal';
+    if (
+      state.selectedCategoryFilter &&
+      state.homeFilter !== 'all' &&
+      state.homeFilter !== 'all-songs' &&
+      typeof window.__senandungApplyHomeFilter === 'function'
+    ) {
+      window.__senandungApplyHomeFilter('all');
+    }
+    renderHomeAlbumsSection();
+    renderHomeBandsSection();
+    renderHomeAllSongsSection();
+    if (state.selectedCategoryFilter && dom.homeSecAllSongs && typeof dom.homeSecAllSongs.scrollIntoView === 'function') {
+      dom.homeSecAllSongs.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function clearActiveCategoryFilter() {
+    state.selectedCategoryFilter = null;
+    state.selectedBandFilter = '';
+    state.localSearchKeyword = '';
+    if (dom.localSongFilterInput) dom.localSongFilterInput.value = '';
+    if (dom.btnClearBandFilter) dom.btnClearBandFilter.classList.add('hidden');
+    renderHomeAlbumsSection();
+    renderHomeBandsSection();
+    renderHomeAllSongsSection();
   }
 
   function renderHomeCategories() {
+    rebuildBandDisplayCache();
     renderHomeAlbumsSection();
     renderHomeBandsSection();
     renderHomeHistorySection();
@@ -2502,11 +2735,11 @@
     const albumMap = new Map();
 
     state.libraryTracks.forEach((tr) => {
-      const albumTitle = extractAlbumName(tr);
-      if (!albumMap.has(albumTitle)) {
-        albumMap.set(albumTitle, []);
+      const info = extractAlbumInfo(tr);
+      if (!albumMap.has(info.key)) {
+        albumMap.set(info.key, { key: info.key, label: info.label, bandDisplay: info.bandDisplay, tracks: [] });
       }
-      albumMap.get(albumTitle).push(tr);
+      albumMap.get(info.key).tracks.push(tr);
     });
 
     if (albumMap.size === 0) {
@@ -2516,9 +2749,20 @@
     const showAlbumSec = state.homeFilter === 'all' || state.homeFilter === 'album';
     dom.homeSecAlbum.classList.toggle('hidden', !showAlbumSec);
 
-    albumMap.forEach((tracksInAlbum, albumTitle) => {
+    const sortedAlbums = Array.from(albumMap.values()).sort((a, b) => {
+      if (b.tracks.length !== a.tracks.length) return b.tracks.length - a.tracks.length;
+      return a.label.localeCompare(b.label, 'id');
+    });
+
+    sortedAlbums.forEach((group) => {
+      const { key: albumKey, label: albumTitle, bandDisplay, tracks: tracksInAlbum } = group;
+      const isSelected = Boolean(
+        state.selectedCategoryFilter &&
+        state.selectedCategoryFilter.type === 'album' &&
+        state.selectedCategoryFilter.key === albumKey
+      );
       const card = document.createElement('article');
-      card.className = 'ox-shelf-card';
+      card.className = `ox-shelf-card${isSelected ? ' active-band' : ''}`;
 
       const coverBox = document.createElement('div');
       coverBox.className = 'ox-shelf-cover';
@@ -2526,9 +2770,10 @@
       const coverBtn = document.createElement('button');
       coverBtn.type = 'button';
       coverBtn.className = 'ox-shelf-cover-btn';
-      coverBtn.setAttribute('aria-label', `Putar Album ${albumTitle}`);
+      coverBtn.setAttribute('aria-label', `Lihat lagu album ${albumTitle}`);
+      coverBtn.setAttribute('aria-pressed', String(isSelected));
       coverBtn.addEventListener('click', () => {
-        handleUserPlayTrack(tracksInAlbum[0], tracksInAlbum);
+        setActiveCategoryFilter({ type: 'album', key: albumKey, label: albumTitle });
       });
 
       if (tracksInAlbum.length >= 4) {
@@ -2542,8 +2787,12 @@
           im.width = 90;
           im.height = 90;
           im.loading = 'lazy';
+          im.addEventListener('load', () => {
+            if (typeof window.__senandungApplyArtworkCrop === 'function') window.__senandungApplyArtworkCrop(im);
+          });
           im.addEventListener('error', () => {
             im.src = DEFAULT_ARTWORK_SVG;
+            im.classList.remove('is-yt-letterbox');
           });
           grid.appendChild(im);
         });
@@ -2556,8 +2805,12 @@
         im.width = 180;
         im.height = 180;
         im.loading = 'lazy';
+        im.addEventListener('load', () => {
+          if (typeof window.__senandungApplyArtworkCrop === 'function') window.__senandungApplyArtworkCrop(im);
+        });
         im.addEventListener('error', () => {
           im.src = DEFAULT_ARTWORK_SVG;
+          im.classList.remove('is-yt-letterbox');
         });
         coverBtn.appendChild(im);
       }
@@ -2569,7 +2822,7 @@
 
       const badge = document.createElement('span');
       badge.className = 'ox-shelf-tag';
-      badge.textContent = `${tracksInAlbum.length} lagu`;
+      badge.textContent = isSelected ? 'Dipilih' : `${tracksInAlbum.length} lagu`;
       coverBtn.appendChild(badge);
 
       const onArt = document.createElement('div');
@@ -2595,7 +2848,7 @@
 
       const subEl = document.createElement('p');
       subEl.className = 'ox-shelf-sub';
-      subEl.textContent = `Album · ${extractBandName(tracksInAlbum[0])}`;
+      subEl.textContent = `Album · ${bandDisplay}`;
 
       card.appendChild(coverBox);
       card.appendChild(subEl);
@@ -2608,11 +2861,11 @@
     const bandMap = new Map();
 
     state.libraryTracks.forEach((tr) => {
-      const band = extractBandName(tr);
-      if (!bandMap.has(band)) {
-        bandMap.set(band, []);
+      const info = extractBandInfo(tr);
+      if (!bandMap.has(info.key)) {
+        bandMap.set(info.key, { key: info.key, display: info.display, tracks: [] });
       }
-      bandMap.get(band).push(tr);
+      bandMap.get(info.key).tracks.push(tr);
     });
 
     const playlistEntries = Object.entries(state.customPlaylists || {}).filter(
@@ -2645,6 +2898,9 @@
         img.width = 220;
         img.height = 275;
         img.loading = 'lazy';
+        img.addEventListener('load', () => {
+          if (typeof window.__senandungApplyArtworkCrop === 'function') window.__senandungApplyArtworkCrop(img);
+        });
         img.addEventListener('error', () => {
           img.remove();
         });
@@ -2684,10 +2940,20 @@
       dom.homeBandCarousel.appendChild(btn);
     });
 
-    // 2. Real Artist / Band Poster Cards
-    bandMap.forEach((tracksByBand, bandName) => {
+    // 2. Normalized Artist / Band Poster Cards
+    const sortedBands = Array.from(bandMap.values()).sort((a, b) => {
+      if (b.tracks.length !== a.tracks.length) return b.tracks.length - a.tracks.length;
+      return a.display.localeCompare(b.display, 'id');
+    });
+
+    sortedBands.forEach((group) => {
+      const { key: bandKey, display: bandName, tracks: tracksByBand } = group;
       artIdx = (artIdx % 4) + 1;
-      const isSelected = state.selectedBandFilter === bandName;
+      const isSelected = Boolean(
+        state.selectedCategoryFilter &&
+        state.selectedCategoryFilter.type === 'band' &&
+        state.selectedCategoryFilter.key === bandKey
+      );
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `ox-poster-card ox-art-${artIdx}${isSelected ? ' active-band' : ''}`;
@@ -2702,6 +2968,9 @@
         img.width = 220;
         img.height = 275;
         img.loading = 'lazy';
+        img.addEventListener('load', () => {
+          if (typeof window.__senandungApplyArtworkCrop === 'function') window.__senandungApplyArtworkCrop(img);
+        });
         img.addEventListener('error', () => {
           img.remove();
         });
@@ -2725,26 +2994,13 @@
       nameEl.textContent = bandName;
       const countEl = document.createElement('span');
       countEl.className = 'ox-poster-sub';
-      countEl.textContent = `${tracksByBand.length} lagu · Putar & Saring`;
+      countEl.textContent = `${tracksByBand.length} lagu · Saring`;
       body.appendChild(nameEl);
       body.appendChild(countEl);
       btn.appendChild(body);
 
       btn.addEventListener('click', () => {
-        if (state.selectedBandFilter === bandName) {
-          state.selectedBandFilter = '';
-          dom.localSongFilterInput.value = '';
-          state.localSearchKeyword = '';
-          dom.btnClearBandFilter.classList.add('hidden');
-        } else {
-          state.selectedBandFilter = bandName;
-          dom.localSongFilterInput.value = bandName;
-          state.localSearchKeyword = bandName;
-          dom.btnClearBandFilter.classList.remove('hidden');
-          handleUserPlayTrack(tracksByBand[0], tracksByBand);
-        }
-        renderHomeBandsSection();
-        renderHomeAllSongsSection();
+        setActiveCategoryFilter({ type: 'band', key: bandKey, label: bandName });
       });
 
       dom.homeBandCarousel.appendChild(btn);
@@ -2894,9 +3150,17 @@
     }
 
     dom.serverLibraryList.innerHTML = '';
+    const activeCat = state.selectedCategoryFilter;
     const kw = (state.localSearchKeyword || '').trim().toLowerCase();
 
     const filtered = state.libraryTracks.filter((tr) => {
+      if (activeCat && activeCat.key) {
+        if (activeCat.type === 'band') {
+          if (extractBandInfo(tr).key !== activeCat.key) return false;
+        } else if (activeCat.type === 'album') {
+          if (extractAlbumInfo(tr).key !== activeCat.key) return false;
+        }
+      }
       if (!kw) return true;
       const titleMatch = (tr.title || '').toLowerCase().includes(kw);
       const artistMatch = (tr.artist || '').toLowerCase().includes(kw);
@@ -2904,6 +3168,22 @@
       const albumMatch = extractAlbumName(tr).toLowerCase().includes(kw);
       return titleMatch || artistMatch || bandMatch || albumMatch;
     });
+
+    if (dom.homeCategoryBanner) {
+      const showBanner = Boolean(activeCat && activeCat.key);
+      dom.homeCategoryBanner.classList.toggle('hidden', !showBanner);
+      if (showBanner) {
+        if (dom.homeCategoryKicker) {
+          dom.homeCategoryKicker.textContent = activeCat.type === 'album' ? 'Album' : 'Grup Band';
+        }
+        if (dom.homeCategoryTitle) {
+          dom.homeCategoryTitle.textContent = activeCat.label || '-';
+        }
+        if (dom.homeCategoryCount) {
+          dom.homeCategoryCount.textContent = `${filtered.length} lagu`;
+        }
+      }
+    }
 
     state.filteredLibraryTracks = filtered;
     dom.libraryTotalCount.textContent = `${filtered.length} lagu`;
@@ -4805,6 +5085,7 @@
         dom.localSongFilterInput.focus();
       }
     }
+    window.__senandungApplyHomeFilter = applyHomeFilter;
 
     document.querySelectorAll('[data-home-filter]').forEach((chip) => {
       chip.addEventListener('click', () => {
@@ -4857,13 +5138,23 @@
       }
     });
 
+    if (dom.btnCategoryPlayAll) {
+      dom.btnCategoryPlayAll.addEventListener('click', () => {
+        const list = state.filteredLibraryTracks.length ? state.filteredLibraryTracks : state.libraryTracks;
+        if (list.length > 0) {
+          handleUserPlayTrack(list[0], list);
+        }
+      });
+    }
+
+    if (dom.btnCategoryClear) {
+      dom.btnCategoryClear.addEventListener('click', () => {
+        clearActiveCategoryFilter();
+      });
+    }
+
     dom.btnClearBandFilter.addEventListener('click', () => {
-      state.selectedBandFilter = '';
-      state.localSearchKeyword = '';
-      dom.localSongFilterInput.value = '';
-      dom.btnClearBandFilter.classList.add('hidden');
-      renderHomeBandsSection();
-      renderHomeAllSongsSection();
+      clearActiveCategoryFilter();
     });
 
     const clearHistoryAction = async () => {
@@ -5745,12 +6036,22 @@
           closeAdminModal();
         }
         if (dom.npModal && !dom.npModal.classList.contains('hidden')) {
+          if (
+            typeof window.__senandungIsMobileFocusLayout === 'function' &&
+            window.__senandungIsMobileFocusLayout() &&
+            state.npDrawerOpen &&
+            typeof window.__senandungCollapseNpDrawer === 'function'
+          ) {
+            window.__senandungCollapseNpDrawer();
+            return;
+          }
           if (typeof window.__senandungCloseNpModal === 'function') {
             window.__senandungCloseNpModal();
           } else {
             dom.npModal.classList.add('hidden');
             document.body.style.overflow = '';
           }
+          return;
         }
         if (dom.roomAddMusicModal && !dom.roomAddMusicModal.classList.contains('hidden')) {
           dom.roomAddMusicModal.classList.add('hidden');
@@ -5948,17 +6249,65 @@
     const npMeta = document.getElementById('np-modal-meta');
     const npLyricsInfo = document.getElementById('np-modal-lyrics');
 
-    function isYoutubeArtwork(track, artSrc) {
+    function isYoutubeArtworkUrl(artSrc) {
       if (!artSrc || artSrc.startsWith('data:image/svg+xml')) return false;
-      if (artSrc.includes('/api/v1/thumbnail/') || artSrc.includes('ytimg.com')) return true;
-      return Boolean(track && track.youtube_id && !String(track.youtube_id).startsWith('local_'));
+      return artSrc.includes('/api/v1/thumbnail/') || artSrc.includes('ytimg.com');
+    }
+
+    function applyArtworkLetterboxCrop(imgEl) {
+      if (!imgEl) return;
+      const src = imgEl.getAttribute('src') || imgEl.src || '';
+      if (!isYoutubeArtworkUrl(src)) {
+        imgEl.classList.remove('is-yt-letterbox');
+        return;
+      }
+      const checkRatio = () => {
+        if (!imgEl.naturalWidth || !imgEl.naturalHeight) return;
+        const ratio = imgEl.naturalWidth / imgEl.naturalHeight;
+        imgEl.classList.toggle('is-yt-letterbox', Math.abs(ratio - 4 / 3) <= 0.08);
+      };
+      if (imgEl.complete && imgEl.naturalWidth > 0) {
+        checkRatio();
+      } else {
+        imgEl.addEventListener('load', checkRatio, { once: true });
+      }
+    }
+    window.__senandungApplyArtworkCrop = applyArtworkLetterboxCrop;
+
+    function clampRgbChannel(v) {
+      return Math.max(0, Math.min(255, Math.round(v)));
+    }
+
+    function boostVividRgb(r, g, b) {
+      const avg = (r + g + b) / 3;
+      const sat = 1.28;
+      let br = avg + (r - avg) * sat;
+      let bg = avg + (g - avg) * sat;
+      let bb = avg + (b - avg) * sat;
+      const lum = 0.299 * br + 0.587 * bg + 0.114 * bb;
+      if (lum < 72 && lum > 0) {
+        const gain = 72 / lum;
+        br *= gain; bg *= gain; bb *= gain;
+      } else if (lum > 205) {
+        const gain = 205 / lum;
+        br *= gain; bg *= gain; bb *= gain;
+      }
+      return [clampRgbChannel(br), clampRgbChannel(bg), clampRgbChannel(bb)];
+    }
+
+    function resetAmbientColors() {
+      if (npModal) {
+        npModal.style.setProperty('--ox-np-ambient-rgb', '255, 78, 67');
+        npModal.style.setProperty('--ox-np-ambient-2-rgb', '216, 106, 47');
+      }
+      document.documentElement.style.setProperty('--ox-home-ambient-rgb', '255, 78, 67');
     }
 
     function updateAmbientColorFromArt(imgEl) {
       if (!npModal || !imgEl) return;
       const src = imgEl.getAttribute('src') || '';
       if (!src || src.startsWith('data:image/svg+xml')) {
-        npModal.style.setProperty('--ox-np-ambient-rgb', '255, 78, 67');
+        resetAmbientColors();
         return;
       }
       try {
@@ -5969,27 +6318,65 @@
         if (!ctx) return;
         ctx.drawImage(imgEl, 0, 0, 16, 16);
         const data = ctx.getImageData(0, 0, 16, 16).data;
-        let r = 0, g = 0, b = 0, count = 0;
+        const buckets = new Map();
+
         for (let i = 0; i < data.length; i += 4) {
           const alpha = data[i + 3];
           if (alpha < 128) continue;
-          const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-          if (lum < 28 || lum > 230) continue;
-          r += data[i];
-          g += data[i + 1];
-          b += data[i + 2];
-          count += 1;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          if (lum < 26 || lum > 232) continue;
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          const chroma = maxC - minC;
+          if (chroma < 18) continue;
+          const key = `${Math.floor(r / 32)},${Math.floor(g / 32)},${Math.floor(b / 32)}`;
+          const prev = buckets.get(key) || { r: 0, g: 0, b: 0, weight: 0, count: 0 };
+          prev.r += r;
+          prev.g += g;
+          prev.b += b;
+          prev.count += 1;
+          prev.weight += 1 + chroma / 90;
+          buckets.set(key, prev);
         }
-        if (count > 0) {
-          const avgR = Math.round(r / count);
-          const avgG = Math.round(g / count);
-          const avgB = Math.round(b / count);
-          npModal.style.setProperty('--ox-np-ambient-rgb', `${avgR}, ${avgG}, ${avgB}`);
-        } else {
-          npModal.style.setProperty('--ox-np-ambient-rgb', '255, 78, 67');
+
+        const sorted = Array.from(buckets.values())
+          .map((bk) => ({
+            rgb: boostVividRgb(bk.r / bk.count, bk.g / bk.count, bk.b / bk.count),
+            weight: bk.weight
+          }))
+          .sort((a, b) => b.weight - a.weight);
+
+        if (sorted.length === 0) {
+          resetAmbientColors();
+          return;
         }
+        const primary = sorted[0].rgb;
+        let secondary = null;
+        for (let i = 1; i < sorted.length; i += 1) {
+          const cand = sorted[i].rgb;
+          const dist = Math.hypot(cand[0] - primary[0], cand[1] - primary[1], cand[2] - primary[2]);
+          if (dist >= 68) {
+            secondary = cand;
+            break;
+          }
+        }
+        if (!secondary) {
+          secondary = [
+            clampRgbChannel(primary[0] * 0.72 + 216 * 0.28),
+            clampRgbChannel(primary[1] * 0.65 + 106 * 0.35),
+            clampRgbChannel(primary[2] * 0.78 + 47 * 0.22)
+          ];
+        }
+        const rgb1 = `${primary[0]}, ${primary[1]}, ${primary[2]}`;
+        const rgb2 = `${secondary[0]}, ${secondary[1]}, ${secondary[2]}`;
+        npModal.style.setProperty('--ox-np-ambient-rgb', rgb1);
+        npModal.style.setProperty('--ox-np-ambient-2-rgb', rgb2);
+        document.documentElement.style.setProperty('--ox-home-ambient-rgb', rgb1);
       } catch (_) {
-        npModal.style.setProperty('--ox-np-ambient-rgb', '255, 78, 67');
+        resetAmbientColors();
       }
     }
 
@@ -6024,6 +6411,26 @@
         state.lyricsState.userScrollUntil = 0;
         if (dom.btnNpLyricsRecap) dom.btnNpLyricsRecap.classList.add('hidden');
         updateActiveLyricLine(true);
+      }
+      if (typeof window.__senandungSyncLyricsRaf === 'function') {
+        window.__senandungSyncLyricsRaf();
+      }
+    }
+
+    function setNpDrawerOpen(open, tab) {
+      if (tab) {
+        switchNpSideTab(tab);
+      }
+      const nextOpen = Boolean(open && isMobileFocusLayout());
+      state.npDrawerOpen = nextOpen;
+      if (dom.npStage) {
+        dom.npStage.classList.toggle('is-drawer-open', nextOpen);
+      }
+      if (dom.btnNpDrawerHandle) {
+        dom.btnNpDrawerHandle.setAttribute('aria-expanded', String(nextOpen));
+      }
+      if (typeof window.__senandungSyncLyricsRaf === 'function') {
+        window.__senandungSyncLyricsRaf();
       }
     }
 
@@ -6094,8 +6501,8 @@
 
         rowBtn.addEventListener('click', () => {
           if (state.inRoom) {
+            unlockAudioContextOnGesture();
             sendWsAction({ action: 'select_track', track_index: idx });
-            playTrackDirectly(item, 0);
           } else {
             state.soloQueue = queue.slice();
             playSoloTrackAtIndex(idx);
@@ -6128,7 +6535,7 @@
           npSeek.value = effectiveDur > 0 ? String(Math.min(100, Math.round((cur / effectiveDur) * 100))) : '0';
         }
       }
-      if (state.npActiveTab === 'lyrics') {
+      if (state.npActiveTab === 'lyrics' && (!isMobileFocusLayout() || state.npDrawerOpen)) {
         updateActiveLyricLine(false);
       }
     }
@@ -6136,27 +6543,48 @@
     function syncNpModal() {
       if (!npModal || npModal.classList.contains('hidden')) return;
       const track = getActiveNpTrack();
-      const isPlaying = state.audioEl && !state.audioEl.paused;
+      const isPlaying = Boolean(state.audioEl && !state.audioEl.paused);
       const effectiveDur = getEffectiveTrackDurationSec(track);
 
+      if (dom.npArtFrame) {
+        dom.npArtFrame.classList.toggle('playing', isPlaying);
+      }
+
       if (track) {
-        if (npTitle) npTitle.textContent = track.title || 'Tanpa Judul';
-        if (npArtist) npArtist.textContent = track.artist || 'Artis Tidak Diketahui';
+        const displayTitle = track.title || 'Tanpa Judul';
+        const displayArtist = track.artist || 'Artis Tidak Diketahui';
+        const artSrc = track.thumbnail_url || DEFAULT_ARTWORK_SVG;
+        if (npTitle) npTitle.textContent = displayTitle;
+        if (npArtist) npArtist.textContent = displayArtist;
+        if (dom.npMiniTitle) dom.npMiniTitle.textContent = displayTitle;
+        if (dom.npMiniArtist) dom.npMiniArtist.textContent = displayArtist;
+
         if (npArt) {
-          const artSrc = track.thumbnail_url || DEFAULT_ARTWORK_SVG;
           if (npArt.getAttribute('src') !== artSrc) {
             npArt.crossOrigin = 'anonymous';
-            npArt.onload = () => updateAmbientColorFromArt(npArt);
+            npArt.onload = () => {
+              applyArtworkLetterboxCrop(npArt);
+              updateAmbientColorFromArt(npArt);
+            };
             npArt.src = artSrc;
           }
           npArt.onerror = () => {
             npArt.src = DEFAULT_ARTWORK_SVG;
-            npArt.classList.remove('is-yt-art');
-            npModal.style.setProperty('--ox-np-ambient-rgb', '255, 78, 67');
+            npArt.classList.remove('is-yt-letterbox');
+            resetAmbientColors();
           };
-          npArt.classList.toggle('is-yt-art', isYoutubeArtwork(track, artSrc));
-          npArt.classList.toggle('playing', isPlaying);
-          if (npArt.complete) updateAmbientColorFromArt(npArt);
+          applyArtworkLetterboxCrop(npArt);
+          if (npArt.complete && npArt.naturalWidth > 0) updateAmbientColorFromArt(npArt);
+        }
+        if (dom.npMiniArt) {
+          if (dom.npMiniArt.getAttribute('src') !== artSrc) {
+            dom.npMiniArt.src = artSrc;
+          }
+          dom.npMiniArt.onerror = () => {
+            dom.npMiniArt.src = DEFAULT_ARTWORK_SVG;
+            dom.npMiniArt.classList.remove('is-yt-letterbox');
+          };
+          applyArtworkLetterboxCrop(dom.npMiniArt);
         }
         if (npMeta) {
           npMeta.innerHTML = '';
@@ -6184,16 +6612,22 @@
           const lData = state.lyricsState.data;
           npLyricsInfo.textContent = lData && lData.source_label
             ? `Sumber lirik aktif: ${lData.source_label} (${lData.sync_type || 'none'})${lData.cached ? ' · tersimpan di cache' : ''}.`
-            : `Sedang memuat atau mencari lirik sinkron untuk "${track.title || 'Lagu ini'}".`;
+            : `Sedang memuat atau mencari lirik sinkron untuk "${displayTitle}".`;
         }
       } else {
         if (npTitle) npTitle.textContent = 'Pilih lagu di Beranda';
         if (npArtist) npArtist.textContent = state.inRoom ? `Live Room: ${state.roomId}` : 'Mode Solo Aktif';
+        if (dom.npMiniTitle) dom.npMiniTitle.textContent = 'Pilih lagu di Beranda';
+        if (dom.npMiniArtist) dom.npMiniArtist.textContent = state.inRoom ? `Live Room: ${state.roomId}` : 'Mode Solo Aktif';
         if (npArt) {
           npArt.src = DEFAULT_ARTWORK_SVG;
-          npArt.classList.remove('is-yt-art', 'playing');
+          npArt.classList.remove('is-yt-letterbox');
         }
-        npModal.style.setProperty('--ox-np-ambient-rgb', '255, 78, 67');
+        if (dom.npMiniArt) {
+          dom.npMiniArt.src = DEFAULT_ARTWORK_SVG;
+          dom.npMiniArt.classList.remove('is-yt-letterbox');
+        }
+        resetAmbientColors();
         if (npMeta) npMeta.innerHTML = '';
         if (npLyricsInfo) npLyricsInfo.textContent = 'Pilih lagu untuk melihat detail teknis dan informasi lirik.';
         state.lyricsState.trackId = null;
@@ -6207,6 +6641,10 @@
         npIconPlay.classList.toggle('hidden', isPlaying);
         npIconPause.classList.toggle('hidden', !isPlaying);
       }
+      if (dom.npMiniIconPlay && dom.npMiniIconPause) {
+        dom.npMiniIconPlay.classList.toggle('hidden', isPlaying);
+        dom.npMiniIconPause.classList.toggle('hidden', !isPlaying);
+      }
 
       syncNpProgress();
 
@@ -6218,7 +6656,7 @@
     }
 
     let focusCloseTimer = null;
-    function openFocusModal(initialTab) {
+    function openFocusModal(initialTab, opts = {}) {
       if (!npModal) return;
       clearTimeout(focusCloseTimer);
       npModal.classList.remove('hidden', 'is-closing');
@@ -6227,7 +6665,9 @@
         btnPlayerLyrics.classList.add('is-active');
         btnPlayerLyrics.setAttribute('aria-pressed', 'true');
       }
-      switchNpSideTab(initialTab || state.npActiveTab || 'lyrics');
+      const nextTab = initialTab || state.npActiveTab || 'lyrics';
+      const shouldOpenDrawer = Boolean(opts && opts.openDrawer);
+      setNpDrawerOpen(shouldOpenDrawer, nextTab);
       syncNpModal();
       void npModal.offsetHeight;
       requestAnimationFrame(() => {
@@ -6239,6 +6679,10 @@
     function closeFocusModal() {
       if (!npModal || npModal.classList.contains('hidden')) return;
       clearTimeout(focusCloseTimer);
+      setNpDrawerOpen(false);
+      if (typeof window.__senandungStopLyricsRaf === 'function') {
+        window.__senandungStopLyricsRaf();
+      }
       npModal.classList.remove('is-open');
       npModal.classList.add('is-closing');
       document.body.style.overflow = '';
@@ -6268,35 +6712,47 @@
     window.__senandungSyncNpProgress = syncNpProgress;
     window.__senandungCloseNpModal = closeFocusModal;
     window.__senandungOpenFocusModal = openFocusModal;
+    window.__senandungCollapseNpDrawer = () => setNpDrawerOpen(false);
+    window.__senandungIsMobileFocusLayout = isMobileFocusLayout;
 
     if (playerTrigger && npModal) {
-      playerTrigger.addEventListener('click', () => openFocusModal('lyrics'));
+      playerTrigger.addEventListener('click', () => openFocusModal('lyrics', { openDrawer: false }));
       playerTrigger.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' || ev.key === ' ') {
           ev.preventDefault();
-          openFocusModal('lyrics');
+          openFocusModal('lyrics', { openDrawer: false });
         }
       });
     }
     if (btnOpenFocus && npModal) {
       btnOpenFocus.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        openFocusModal('lyrics');
+        openFocusModal('lyrics', { openDrawer: false });
       });
     }
     if (btnPlayerLyrics && npModal) {
       btnPlayerLyrics.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        if (!npModal.classList.contains('hidden') && state.npActiveTab === 'lyrics') {
+        if (!npModal.classList.contains('hidden') && state.npActiveTab === 'lyrics' && (!isMobileFocusLayout() || state.npDrawerOpen)) {
           closeFocusModal();
         } else {
-          openFocusModal('lyrics');
+          openFocusModal('lyrics', { openDrawer: true });
         }
       });
     }
     if (btnNpLyricsQuick) {
       btnNpLyricsQuick.addEventListener('click', () => {
-        switchNpSideTab(state.npActiveTab === 'lyrics' ? 'queue' : 'lyrics');
+        if (isMobileFocusLayout()) {
+          if (!state.npDrawerOpen) {
+            setNpDrawerOpen(true, 'lyrics');
+          } else if (state.npActiveTab === 'lyrics') {
+            setNpDrawerOpen(false);
+          } else {
+            switchNpSideTab('lyrics');
+          }
+        } else {
+          switchNpSideTab(state.npActiveTab === 'lyrics' ? 'queue' : 'lyrics');
+        }
       });
     }
     if (playerInnerBar && npModal) {
@@ -6304,7 +6760,7 @@
         if (ev.target && ev.target.closest && ev.target.closest('button, input, [role="slider"], #player-now-trigger')) {
           return;
         }
-        openFocusModal('lyrics');
+        openFocusModal('lyrics', { openDrawer: false });
       });
     }
     if (btnCloseNp && npModal) {
@@ -6318,6 +6774,51 @@
         dom.btnPlayToggle.click();
         setTimeout(syncNpModal, 80);
       });
+    }
+    if (dom.btnNpMiniPlay && dom.btnPlayToggle) {
+      dom.btnNpMiniPlay.addEventListener('click', () => {
+        dom.btnPlayToggle.click();
+        setTimeout(syncNpModal, 80);
+      });
+    }
+    if (dom.btnNpDrawerHandle) {
+      dom.btnNpDrawerHandle.addEventListener('click', () => setNpDrawerOpen(false));
+    }
+    if (dom.btnNpDrawerCollapse) {
+      dom.btnNpDrawerCollapse.addEventListener('click', () => setNpDrawerOpen(false));
+    }
+    if (dom.btnNpExpandDetail && dom.npStage) {
+      dom.btnNpExpandDetail.addEventListener('click', () => {
+        state.npDetailExpanded = !state.npDetailExpanded;
+        dom.npStage.classList.toggle('is-detail-expanded', state.npDetailExpanded);
+        dom.btnNpExpandDetail.setAttribute('aria-pressed', String(state.npDetailExpanded));
+      });
+    }
+    if (dom.npDrawerTriggerBar) {
+      let startY = 0;
+      dom.npDrawerTriggerBar.addEventListener('touchstart', (ev) => {
+        if (ev.touches && ev.touches[0]) startY = ev.touches[0].clientY;
+      }, { passive: true });
+      dom.npDrawerTriggerBar.addEventListener('touchend', (ev) => {
+        if (!isMobileFocusLayout() || !ev.changedTouches || !ev.changedTouches[0]) return;
+        const deltaY = ev.changedTouches[0].clientY - startY;
+        if (deltaY < -36 && !state.npDrawerOpen) {
+          setNpDrawerOpen(true, state.npActiveTab || 'lyrics');
+        }
+      }, { passive: true });
+    }
+    if (dom.npMiniHeader) {
+      let startY = 0;
+      dom.npMiniHeader.addEventListener('touchstart', (ev) => {
+        if (ev.touches && ev.touches[0]) startY = ev.touches[0].clientY;
+      }, { passive: true });
+      dom.npMiniHeader.addEventListener('touchend', (ev) => {
+        if (!isMobileFocusLayout() || !ev.changedTouches || !ev.changedTouches[0]) return;
+        const deltaY = ev.changedTouches[0].clientY - startY;
+        if (deltaY > 36 && state.npDrawerOpen) {
+          setNpDrawerOpen(false);
+        }
+      }, { passive: true });
     }
     if (npPrev && dom.btnPrevTrack) {
       npPrev.addEventListener('click', () => {
@@ -6386,14 +6887,21 @@
         if (state.isSeekingNp) commitNpSeek();
       });
     }
+    const handleBridgeTabClick = (tab) => {
+      if (isMobileFocusLayout() && !state.npDrawerOpen) {
+        setNpDrawerOpen(true, tab);
+      } else {
+        switchNpSideTab(tab);
+      }
+    };
     if (npTabLyrics) {
-      npTabLyrics.addEventListener('click', () => switchNpSideTab('lyrics'));
+      npTabLyrics.addEventListener('click', () => handleBridgeTabClick('lyrics'));
     }
     if (npTabQueue) {
-      npTabQueue.addEventListener('click', () => switchNpSideTab('queue'));
+      npTabQueue.addEventListener('click', () => handleBridgeTabClick('queue'));
     }
     if (npTabInfo) {
-      npTabInfo.addEventListener('click', () => switchNpSideTab('info'));
+      npTabInfo.addEventListener('click', () => handleBridgeTabClick('info'));
     }
     if (state.audioEl) {
       state.audioEl.addEventListener('timeupdate', syncNpProgress);
@@ -6405,6 +6913,75 @@
   // ==========================================================================
   // 14. SYNCED LYRICS ENGINE, SETTINGS & 9-SOURCE MANAGER
   // ==========================================================================
+  function loadLyricsTrackOffsets() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_LYRICS_TRACK_OFFSETS);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveLyricsTrackOffsets() {
+    try {
+      const map = state.lyricsTrackOffsets || {};
+      const keys = Object.keys(map);
+      if (keys.length > 300) {
+        const trimmed = {};
+        keys.slice(keys.length - 300).forEach((k) => {
+          trimmed[k] = map[k];
+        });
+        state.lyricsTrackOffsets = trimmed;
+      }
+      localStorage.setItem(STORAGE_KEY_LYRICS_TRACK_OFFSETS, JSON.stringify(state.lyricsTrackOffsets));
+    } catch (_) {}
+  }
+
+  function getTrackLyricsOffsetMs(trackId) {
+    if (!trackId || !state.lyricsTrackOffsets) return 0;
+    const val = Math.round(Number(state.lyricsTrackOffsets[trackId]) || 0);
+    return Math.max(-15000, Math.min(15000, val));
+  }
+
+  function getEffectiveLyricsOffsetMs(trackId) {
+    return (Number(state.lyricsPrefs.offsetMs) || 0) + getTrackLyricsOffsetMs(trackId);
+  }
+
+  function setTrackLyricsOffsetMs(trackId, ms) {
+    if (!trackId) return 0;
+    const clamped = Math.max(-15000, Math.min(15000, Math.round(Number(ms) || 0)));
+    if (!state.lyricsTrackOffsets || typeof state.lyricsTrackOffsets !== 'object') {
+      state.lyricsTrackOffsets = {};
+    }
+    if (clamped === 0) {
+      delete state.lyricsTrackOffsets[trackId];
+    } else {
+      state.lyricsTrackOffsets[trackId] = clamped;
+    }
+    saveLyricsTrackOffsets();
+    syncLyricsSettingsUI();
+    updateActiveLyricLine(false);
+    return clamped;
+  }
+
+  function isMobileFocusLayout() {
+    if (document.body.classList.contains('force-mobile')) return true;
+    if (document.body.classList.contains('force-desktop') || document.body.classList.contains('force-tablet')) {
+      return false;
+    }
+    return window.innerWidth <= 767;
+  }
+
+  function shouldRunLyricsRaf() {
+    if (!dom.npModal || dom.npModal.classList.contains('hidden')) return false;
+    if (state.npActiveTab !== 'lyrics') return false;
+    if (!state.audioEl || state.audioEl.paused) return false;
+    if (isMobileFocusLayout() && !state.npDrawerOpen) return false;
+    return true;
+  }
+
   function saveLyricsPrefs() {
     try {
       localStorage.setItem(STORAGE_KEY_LYRICS_PREFS, JSON.stringify(state.lyricsPrefs));
@@ -6412,7 +6989,7 @@
   }
 
   function formatOffsetMs(ms) {
-    const val = Number(ms) || 0;
+    const val = Math.round(Number(ms) || 0);
     return `${val > 0 ? '+' : ''}${val}ms`;
   }
 
@@ -6451,7 +7028,14 @@
     if (dom.selectLyricsSize) dom.selectLyricsSize.value = prefs.size || 'normal';
     if (dom.selectLyricsAlign) dom.selectLyricsAlign.value = prefs.align || 'left';
     if (dom.lyricsOffsetValue) dom.lyricsOffsetValue.textContent = formatOffsetMs(prefs.offsetMs);
-    if (dom.npOffsetLabel) dom.npOffsetLabel.textContent = formatOffsetMs(prefs.offsetMs);
+
+    const activeTrackId = state.lyricsState.trackId || (state.currentTrack && state.currentTrack.id);
+    const effOff = getEffectiveLyricsOffsetMs(activeTrackId);
+    const trackOff = getTrackLyricsOffsetMs(activeTrackId);
+    if (dom.npOffsetLabel) {
+      dom.npOffsetLabel.textContent = formatOffsetMs(effOff);
+      dom.npOffsetLabel.classList.toggle('has-offset', trackOff !== 0 || effOff !== 0);
+    }
 
     const activeCount = (prefs.sources || []).filter((s) => s.enabled).length;
     if (dom.settingsLyricsSourcesCount) {
@@ -6504,7 +7088,8 @@
     params.set('track_id', track.id);
     if (track.title) params.set('title', track.title);
     if (track.artist) params.set('artist', track.artist);
-    if (track.duration_sec > 0) params.set('duration_sec', String(Math.round(track.duration_sec)));
+    const effDur = getEffectiveTrackDurationSec(track);
+    if (effDur > 0) params.set('duration_sec', String(Math.round(effDur)));
     params.set('sources', getEnabledSourceIds().join(','));
     if (forceSource && forceSource !== 'auto') params.set('source', forceSource);
     if (opts.refresh) params.set('refresh', '1');
@@ -6546,6 +7131,7 @@
       }
 
       renderLyricsLines();
+      syncLyricsSettingsUI();
       if (state.lyricsPrefs.romanize || state.lyricsPrefs.translate) {
         maybeEnrichLyricsTranslation();
       }
@@ -6719,7 +7305,8 @@
 
       if (isSynced) {
         btn.addEventListener('click', () => {
-          const targetSec = Math.max(0, (line.time_ms || 0) / 1000);
+          const effOff = getEffectiveLyricsOffsetMs(state.lyricsState.trackId);
+          const targetSec = Math.max(0, ((line.time_ms || 0) - effOff) / 1000);
           if (state.audioEl) {
             try {
               state.audioEl.currentTime = targetSec;
@@ -6746,7 +7333,8 @@
     if (!dom.npLyricsLines || !lData || !Array.isArray(lData.lines) || lData.lines.length === 0) return;
     if (lData.sync_type === 'plain' || lData.sync_type === 'none') return;
 
-    const curMs = (state.audioEl ? (state.audioEl.currentTime || 0) * 1000 : 0) + (Number(state.lyricsPrefs.offsetMs) || 0);
+    const effOff = getEffectiveLyricsOffsetMs(state.lyricsState.trackId);
+    const curMs = (state.audioEl ? (state.audioEl.currentTime || 0) * 1000 : 0) + effOff;
     let activeIdx = -1;
     for (let i = 0; i < lData.lines.length; i += 1) {
       if ((lData.lines[i].time_ms || 0) <= curMs) {
@@ -6806,6 +7394,78 @@
     saveLyricsPrefs();
     syncLyricsSettingsUI();
     updateActiveLyricLine(false);
+  }
+
+  function adjustTrackLyricsOffset(deltaMs, reset) {
+    const trackId = state.lyricsState.trackId || (state.currentTrack && state.currentTrack.id);
+    if (!trackId) {
+      adjustLyricsOffset(deltaMs, reset);
+      return;
+    }
+    if (reset) {
+      setTrackLyricsOffsetMs(trackId, 0);
+      showToast('Offset lirik lagu ini direset ke 0ms.', 'info');
+      return;
+    }
+    const next = getTrackLyricsOffsetMs(trackId) + deltaMs;
+    setTrackLyricsOffsetMs(trackId, next);
+  }
+
+  function syncLyricsLineToCurrentAudio() {
+    const trackId = state.lyricsState.trackId || (state.currentTrack && state.currentTrack.id);
+    const lData = state.lyricsState.data;
+    if (!trackId || !lData || !Array.isArray(lData.lines) || lData.lines.length === 0) {
+      showToast('Belum ada lirik sinkron yang dapat dipaskan.', 'info');
+      return;
+    }
+    if (lData.sync_type === 'plain' || lData.sync_type === 'none') {
+      showToast('Lirik teks biasa belum memiliki cap waktu untuk dipaskan.', 'info');
+      return;
+    }
+
+    const lines = lData.lines;
+    const audioMs = (state.audioEl ? state.audioEl.currentTime || 0 : 0) * 1000;
+    const globalMs = Number(state.lyricsPrefs.offsetMs) || 0;
+    const curEffectiveMs = audioMs + getEffectiveLyricsOffsetMs(trackId);
+    let targetIdx = 0;
+
+    if (Date.now() < state.lyricsState.userScrollUntil && dom.npLyricsScroll && dom.npLyricsLines) {
+      const focusY = dom.npLyricsScroll.scrollTop + (dom.npLyricsScroll.clientHeight || 300) * 0.36;
+      const rows = dom.npLyricsLines.querySelectorAll('.ox-lyric-line');
+      let bestDist = Infinity;
+      rows.forEach((row, idx) => {
+        const centerY = row.offsetTop + row.offsetHeight * 0.5;
+        const dist = Math.abs(centerY - focusY);
+        if (dist < bestDist) {
+          bestDist = dist;
+          targetIdx = idx;
+        }
+      });
+    } else if (state.lyricsState.activeIndex < 0) {
+      targetIdx = 0;
+    } else {
+      const act = state.lyricsState.activeIndex;
+      const curLine = lines[act];
+      const nextLine = lines[act + 1];
+      if (nextLine && curLine && (nextLine.time_ms || 0) > (curLine.time_ms || 0)) {
+        const gap = (nextLine.time_ms || 0) - (curLine.time_ms || 0);
+        if (curEffectiveMs >= (curLine.time_ms || 0) + gap * 0.45) {
+          targetIdx = act + 1;
+        } else {
+          targetIdx = act;
+        }
+      } else {
+        targetIdx = act;
+      }
+    }
+
+    const targetLine = lines[Math.max(0, Math.min(lines.length - 1, targetIdx))];
+    const neededTrackOffset = Math.round((Number(targetLine.time_ms) || 0) - audioMs - globalMs);
+    const clamped = setTrackLyricsOffsetMs(trackId, neededTrackOffset);
+    state.lyricsState.userScrollUntil = 0;
+    if (dom.btnNpLyricsRecap) dom.btnNpLyricsRecap.classList.add('hidden');
+    updateActiveLyricLine(true);
+    showToast(`Lirik dipaskan (${formatOffsetMs(clamped)}) untuk lagu ini.`, 'success');
   }
 
   function renderLyricsSourcesModal() {
@@ -6979,30 +7639,34 @@
       });
     }
     if (state.audioEl) {
-      let wordSyncTimer = null;
-      const startWordSync = () => {
-        if (wordSyncTimer) return;
-        wordSyncTimer = setInterval(() => {
-          if (!state.audioEl || state.audioEl.paused) {
-            clearInterval(wordSyncTimer);
-            wordSyncTimer = null;
-            return;
-          }
-          if (dom.npModal && !dom.npModal.classList.contains('hidden')) {
-            updateActiveLyricLine(false);
-          }
-        }, 90);
+      const tickLyricsRaf = () => {
+        if (!shouldRunLyricsRaf()) {
+          stopLyricsRaf();
+          return;
+        }
+        updateActiveLyricLine(false);
+        state.lyricsState.rafId = requestAnimationFrame(tickLyricsRaf);
       };
-      const stopWordSync = () => {
-        if (wordSyncTimer) {
-          clearInterval(wordSyncTimer);
-          wordSyncTimer = null;
+      const startLyricsRaf = () => {
+        if (state.lyricsState.rafId || !shouldRunLyricsRaf()) return;
+        state.lyricsState.rafId = requestAnimationFrame(tickLyricsRaf);
+      };
+      const stopLyricsRaf = () => {
+        if (state.lyricsState.rafId) {
+          cancelAnimationFrame(state.lyricsState.rafId);
+          state.lyricsState.rafId = null;
         }
       };
-      state.audioEl.addEventListener('play', startWordSync);
-      state.audioEl.addEventListener('pause', stopWordSync);
-      state.audioEl.addEventListener('ended', stopWordSync);
-      if (!state.audioEl.paused) startWordSync();
+      const syncLyricsRafState = () => {
+        if (shouldRunLyricsRaf()) startLyricsRaf();
+        else stopLyricsRaf();
+      };
+      window.__senandungSyncLyricsRaf = syncLyricsRafState;
+      window.__senandungStopLyricsRaf = stopLyricsRaf;
+      state.audioEl.addEventListener('play', syncLyricsRafState);
+      state.audioEl.addEventListener('pause', stopLyricsRaf);
+      state.audioEl.addEventListener('ended', stopLyricsRaf);
+      if (!state.audioEl.paused) syncLyricsRafState();
     }
     if (dom.btnLyricsOffsetDec) dom.btnLyricsOffsetDec.addEventListener('click', () => adjustLyricsOffset(-100, false));
     if (dom.btnLyricsOffsetInc) dom.btnLyricsOffsetInc.addEventListener('click', () => adjustLyricsOffset(100, false));
@@ -7026,8 +7690,18 @@
         if (state.lyricsPrefs.translate) maybeEnrichLyricsTranslation();
       });
     }
-    if (dom.btnNpOffsetDec) dom.btnNpOffsetDec.addEventListener('click', () => adjustLyricsOffset(-100, false));
-    if (dom.btnNpOffsetInc) dom.btnNpOffsetInc.addEventListener('click', () => adjustLyricsOffset(100, false));
+    if (dom.btnNpOffsetDec) dom.btnNpOffsetDec.addEventListener('click', () => adjustTrackLyricsOffset(-250, false));
+    if (dom.btnNpOffsetInc) dom.btnNpOffsetInc.addEventListener('click', () => adjustTrackLyricsOffset(250, false));
+    if (dom.npOffsetLabel) {
+      dom.npOffsetLabel.addEventListener('click', () => {
+        adjustTrackLyricsOffset(0, true);
+      });
+    }
+    if (dom.btnNpSyncHere) {
+      dom.btnNpSyncHere.addEventListener('click', () => {
+        syncLyricsLineToCurrentAudio();
+      });
+    }
     if (dom.npLyricsSourceSelect) {
       dom.npLyricsSourceSelect.addEventListener('change', () => {
         const chosen = dom.npLyricsSourceSelect.value || 'auto';
@@ -7168,43 +7842,144 @@
     }
   }
 
+  function findVisibleTourTarget(selector) {
+    if (!selector) return null;
+    const parts = String(selector).split(',').map((s) => s.trim()).filter(Boolean);
+    for (let i = 0; i < parts.length; i += 1) {
+      const matches = document.querySelectorAll(parts[i]);
+      for (let j = 0; j < matches.length; j += 1) {
+        const el = matches[j];
+        const rect = el.getBoundingClientRect();
+        if (rect && rect.width > 0 && rect.height > 0) {
+          const cs = window.getComputedStyle(el);
+          if (cs.visibility !== 'hidden' && cs.display !== 'none' && cs.opacity !== '0') {
+            return el;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function isFixedPositioned(el) {
+    let node = el;
+    while (node && node !== document.body && node !== document.documentElement) {
+      const cs = window.getComputedStyle(node);
+      if (cs.position === 'fixed') return true;
+      node = node.parentElement;
+    }
+    return false;
+  }
+
+  function hideTourArrow() {
+    if (dom.tourCardArrow) {
+      dom.tourCardArrow.classList.add('hidden');
+      dom.tourCardArrow.setAttribute('data-placement', 'none');
+    }
+  }
+
   function positionTourSpotlight() {
     if (!state.tourState.active || !dom.tourSpotlightOverlay || !dom.tourSpotlightRing || !dom.tourCoachmarkCard) return;
     const step = state.tourState.steps[state.tourState.index];
     if (!step) return;
 
-    const target = step.selector ? document.querySelector(step.selector) : null;
+    const target = findVisibleTourTarget(step.selector);
     const rect = target ? target.getBoundingClientRect() : null;
     const isVisible = Boolean(rect && rect.width > 0 && rect.height > 0);
-    const forceCenter = !isVisible || window.innerWidth < 420;
+    const forceCenter = !isVisible;
 
     dom.tourSpotlightOverlay.classList.toggle('is-centered', forceCenter);
+    dom.tourCoachmarkCard.style.maxHeight = '';
     if (forceCenter) {
       dom.tourCoachmarkCard.style.left = '';
       dom.tourCoachmarkCard.style.top = '';
+      hideTourArrow();
       return;
     }
 
     const pad = 6;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
     const rTop = Math.max(4, rect.top - pad);
     const rLeft = Math.max(4, rect.left - pad);
-    const rWidth = Math.min(window.innerWidth - 8 - rLeft, rect.width + pad * 2);
-    const rHeight = Math.min(window.innerHeight - 8 - rTop, rect.height + pad * 2);
+    const rWidth = Math.min(vw - 8 - rLeft, rect.width + pad * 2);
+    const rHeight = Math.min(vh - 8 - rTop, rect.height + pad * 2);
+    const rBottom = rTop + rHeight;
+
     dom.tourSpotlightRing.style.top = `${rTop}px`;
     dom.tourSpotlightRing.style.left = `${rLeft}px`;
     dom.tourSpotlightRing.style.width = `${rWidth}px`;
     dom.tourSpotlightRing.style.height = `${rHeight}px`;
 
-    const cardW = Math.min(360, window.innerWidth - 24);
-    const cardH = dom.tourCoachmarkCard.offsetHeight || 190;
-    const spaceBelow = window.innerHeight - (rTop + rHeight);
-    let topPos = spaceBelow > cardH + 24 ? rTop + rHeight + 14 : rTop - cardH - 14;
-    topPos = Math.max(12, Math.min(window.innerHeight - cardH - 12, topPos));
-    let leftPos = rLeft + rWidth / 2 - cardW / 2;
-    leftPos = Math.max(12, Math.min(window.innerWidth - cardW - 12, leftPos));
+    const cardW = Math.min(360, vw - 24);
+    dom.tourCoachmarkCard.style.width = `${cardW}px`;
+    const naturalCardH = dom.tourCoachmarkCard.offsetHeight || 190;
+    const spaceAbove = Math.max(0, rTop - 12);
+    const spaceBelow = Math.max(0, vh - rBottom - 12);
+    const isBottomTarget = rTop > vh * 0.52;
 
+    let leftPos = rLeft + rWidth / 2 - cardW / 2;
+    leftPos = Math.max(12, Math.min(vw - cardW - 12, leftPos));
+
+    const minClearance = step.protectTarget ? 150 : naturalCardH + 20;
+    let placement = 'none';
+    if (isBottomTarget || step.placement === 'above') {
+      if (spaceAbove >= minClearance) placement = 'above';
+      else if (spaceBelow >= minClearance) placement = 'below';
+    } else if (step.placement === 'below') {
+      if (spaceBelow >= minClearance) placement = 'below';
+      else if (spaceAbove >= minClearance) placement = 'above';
+    } else {
+      if (spaceBelow >= naturalCardH + 14 && spaceBelow >= spaceAbove) placement = 'below';
+      else if (spaceAbove >= minClearance) placement = 'above';
+      else if (spaceBelow >= minClearance) placement = 'below';
+    }
+
+    if (placement === 'above') {
+      const maxH = Math.max(140, spaceAbove - 12);
+      dom.tourCoachmarkCard.style.maxHeight = `${maxH}px`;
+      const effectiveCardH = Math.min(dom.tourCoachmarkCard.offsetHeight || naturalCardH, maxH);
+      const topPos = Math.max(10, rTop - effectiveCardH - 12);
+      dom.tourCoachmarkCard.style.left = `${leftPos}px`;
+      dom.tourCoachmarkCard.style.top = `${topPos}px`;
+
+      if (dom.tourCardArrow) {
+        const targetCenterX = rLeft + rWidth / 2;
+        const arrowX = Math.max(leftPos + 24, Math.min(leftPos + cardW - 24, targetCenterX));
+        dom.tourCardArrow.classList.remove('hidden');
+        dom.tourCardArrow.setAttribute('data-placement', 'below');
+        dom.tourCardArrow.style.left = `${arrowX}px`;
+        dom.tourCardArrow.style.top = `${topPos + effectiveCardH - 6}px`;
+      }
+      return;
+    }
+
+    if (placement === 'below') {
+      const maxH = Math.max(140, spaceBelow - 12);
+      dom.tourCoachmarkCard.style.maxHeight = `${maxH}px`;
+      const topPos = Math.min(vh - 152, rBottom + 12);
+      dom.tourCoachmarkCard.style.left = `${leftPos}px`;
+      dom.tourCoachmarkCard.style.top = `${topPos}px`;
+
+      if (dom.tourCardArrow) {
+        const targetCenterX = rLeft + rWidth / 2;
+        const arrowX = Math.max(leftPos + 24, Math.min(leftPos + cardW - 24, targetCenterX));
+        dom.tourCardArrow.classList.remove('hidden');
+        dom.tourCardArrow.setAttribute('data-placement', 'above');
+        dom.tourCardArrow.style.left = `${arrowX}px`;
+        dom.tourCardArrow.style.top = `${topPos - 6}px`;
+      }
+      return;
+    }
+
+    // Large non-protected section covering most of viewport: place card comfortably without arrow
+    const maxH = Math.max(160, vh - 32);
+    dom.tourCoachmarkCard.style.maxHeight = `${maxH}px`;
+    const effectiveCardH = Math.min(dom.tourCoachmarkCard.offsetHeight || naturalCardH, maxH);
+    const centeredTop = Math.max(16, Math.round((vh - effectiveCardH) / 2));
     dom.tourCoachmarkCard.style.left = `${leftPos}px`;
-    dom.tourCoachmarkCard.style.top = `${topPos}px`;
+    dom.tourCoachmarkCard.style.top = `${centeredTop}px`;
+    hideTourArrow();
   }
 
   function renderTourStep() {
@@ -7224,11 +7999,9 @@
     if (dom.btnTourNext) dom.btnTourNext.textContent = index >= steps.length - 1 ? 'Selesai' : 'Lanjut';
 
     setTimeout(() => {
-      if (step.selector) {
-        const el = document.querySelector(step.selector);
-        if (el && typeof el.scrollIntoView === 'function') {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
+      const el = findVisibleTourTarget(step.selector);
+      if (el && !isFixedPositioned(el) && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
       setTimeout(positionTourSpotlight, 180);
     }, 80);
@@ -7244,6 +8017,7 @@
 
   function stopSmartTour() {
     state.tourState.active = false;
+    hideTourArrow();
     if (dom.tourSpotlightOverlay) dom.tourSpotlightOverlay.classList.add('hidden');
     try {
       localStorage.setItem(STORAGE_KEY_LAST_VERSION, APP_RELEASE_GUIDE.version);

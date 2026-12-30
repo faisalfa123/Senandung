@@ -1,8 +1,8 @@
-# Senandung v3.5.2 (Stability, Sync, Batch Playlist & Account Edition)
+# Senandung v3.5.3 (Synced Lyrics 60fps, Split Focus Drawer & Concert Poster Edition)
 
 > Ultra-Lightweight Self-Hosted Music Server & PWA with Multi-Device Audio Sync
 
-Senandung **v3.5.2** adalah server musik self-hosted berarsitektur **Rust (Axum + Sled)** yang berjalan langsung (*native*) di Linux tanpa container maupun orkestrator eksternal, cocok untuk STB/SBC ARM (`HG680P`, `Odroid`, `Raspberry Pi`), server Debian/Ubuntu, maupun desktop Linux (`x86_64`). Riwayat lengkap perubahan tersedia di [CHANGELOG.md](./CHANGELOG.md).
+Senandung **v3.5.3** adalah server musik self-hosted berarsitektur **Rust (Axum + Sled)** yang berjalan langsung (*native*) di Linux tanpa container maupun orkestrator eksternal, cocok untuk STB/SBC ARM (`HG680P`, `Odroid`, `Raspberry Pi`), server Debian/Ubuntu, maupun desktop Linux (`x86_64`). Riwayat lengkap perubahan tersedia di [CHANGELOG.md](./CHANGELOG.md).
 
 ---
 
@@ -18,9 +18,10 @@ Senandung **v3.5.2** adalah server musik self-hosted berarsitektur **Rust (Axum 
    - Pencarian cepat via YouTube Innertube API dengan fallback `yt-dlp`, plus worker unduhan paralel terbatas (`Semaphore(2)` + `nice -n 19` + `ionice -c 3`) dan deduplikasi atomik agar lagu yang sama tidak diunduh dua kali.
    - Mendukung **4 strategi fallback x 3 percobaan** dengan deteksi otomatis JS runtime (`deno`/`node`/`qjs`/`bun`), `--cookies` (`SENANDUNG_COOKIES_FILE`), dan progres langsung `"Opsi X/4 · Percobaan Y/3"`.
    - **Auto-Reroute Penyimpanan**: Jika lokasi penyimpanan musik utama tidak terpasang/terbaca, otomatis beralih ke folder cadangan dan memigrasi file kembali sambil mempertahankan metadata judul & artis asli.
-4. **Lirik Sinkron 9 Sumber, Romanisasi & Terjemahan**:
-   - Proxy lirik Rust (`GET /api/v1/lyrics`, `POST /api/v1/lyrics/translate`) dengan cache Sled dan dukungan LRC, Enhanced LRC (kata), serta TTML (suku kata).
-   - 9 sumber yang dapat diatur urutan prioritasnya: `Lokal (.lrc)`, `Better Lyrics`, `Unison`, `BiniLyrics`, `LRCLib`, `NetEase Cloud Music`, `KuGou (Legato)`, `QQ Music (Portato)`, dan `YouTube Music`.
+4. **Lirik Sinkron 60fps, 9 Sumber, Offset Per-Lagu (`Paskan`), Romanisasi & Terjemahan**:
+   - Proxy lirik Rust (`GET /api/v1/lyrics`, `POST /api/v1/lyrics/translate`) dengan prioritas lirik sinkron asli (`syllable` > `word` > `line`), pembersihan tag metadata LRC (`[ti:]`, `[ar:]`, `[offset:]`), koreksi tanda offset, pencocokan durasi kandidat LRCLib/NetEase/KuGou, serta auto-upgrade `.lrc` lama.
+   - Highlight 60fps (`requestAnimationFrame`), penyimpanan offset per-lagu (`-250ms`/`+250ms`, ketuk label untuk reset), dan tombol 1-ketuk `Paskan` untuk menyejajarkan lirik ke detik audio saat ini.
+   - 9 sumber yang dapat diatur urutan prioritasnya: `Lokal (.lrc)`, `YouTube Music`, `Better Lyrics`, `Unison`, `BiniLyrics`, `LRCLib`, `NetEase Cloud Music`, `KuGou (Legato)`, dan `QQ Music (Portato)`.
 5. **Sistem Akun (Username + PIN 6 Digit), Mode Guest Lokal & Admin PIN**:
    - **Mode Guest** aktif secara default dan hanya menyimpan playlist serta riwayat lagu di penyimpanan browser lokal (tidak menyentuh playlist server).
    - **Akun** (`Username + PIN 6 digit`, salted SHA-256) menyinkronkan playlist dan riwayat lintas perangkat lewat `/api/v1/me/*`, serta mengimpor playlist lama server secara otomatis pada akun pertama yang dibuat.
@@ -28,8 +29,10 @@ Senandung **v3.5.2** adalah server musik self-hosted berarsitektur **Rust (Axum 
 6. **3-Tier Caching, Streaming 64 KB & Audio Layar Mati iPhone**:
    - Asset statis dari RAM (`ETag`), LRU disk cache thumbnail terikat (`SENANDUNG_THUMB_CACHE_MB`), streaming audio chunk **64 KB** dengan HTTP Range penuh (`206` & `416`, tanpa kompresi CPU) dan `Cache-Control: private, max-age=3600`, serta database `sled` dengan flush berkala 5 detik.
    - Memakai elemen DOM `<audio id="senandung-audio" playsinline webkit-playsinline>`, meta tag PWA iOS, URL sampul absolut, dan pembaruan posisi `MediaSession`.
-7. **Antarmuka PWA Onyx (Gelap & Terang, 4 Mode + Auto-Tablet Lanskap)**:
-   - Navigasi 5 tab (**Beranda**, **Eksplorasi**, **Playlist**, **Room**, **Pengaturan**), ukuran kartu album seragam (`180px` desktop / `154px` ponsel), tombol Lirik di Player Bar, animasi sentuh & latar warna ambient dinamis, popup *Apa yang Baru* + *Hybrid Smart Tour* otomatis, serta 4 pilihan mode (**Otomatis**, **Desktop**, **Tablet**, **Ponsel** dengan Auto-Tablet saat ponsel diputar mendatar).
+7. **Antarmuka PWA Onyx Concert Poster (Gelap & Terang, Mode Fokus Terpisah & Tur 7 Langkah)**:
+   - Navigasi 5 tab (**Beranda**, **Eksplorasi**, **Playlist**, **Room**, **Pengaturan**), pengelompokan cerdas Grup Band & Album dengan banner kategori aktif, palet ambien 2 warna dinamis dari sampul, dan auto-crop thumbnail YouTube 4:3.
+   - Layar **Mode Fokus Musik** terpisah dari **Panel Detail** (`Lirik | Antrean | Info`) dengan bar pemicu bawah di ponsel (ketuk/geser naik, mini-header untuk kembali) dan tombol perluas panel di Desktop/Tablet.
+   - Popup *Apa yang Baru* otomatis dan **Tur Interaktif 7 Langkah Anti-Tumpang-Tindih** (kartu selalu mengambang di atas kontrol bawah dengan panah penunjuk).
 
 ---
 
@@ -81,11 +84,11 @@ senandung-uninstall --user         # Hapus instalasi non-root User Mode
 
 **Mengunduh Uninstaller Sesuai Versi dari GitHub Releases:**
 ```bash
-# System Service (contoh v3.5.2):
-bash <(curl -fsSL https://github.com/faisalfa123/Senandung/releases/download/v3.5.2/uninstall-senandung-v3.5.2.sh)
+# System Service (contoh v3.5.3):
+bash <(curl -fsSL https://github.com/faisalfa123/Senandung/releases/download/v3.5.3/uninstall-senandung-v3.5.3.sh)
 
 # Non-Root User Mode:
-bash <(curl -fsSL https://github.com/faisalfa123/Senandung/releases/download/v3.5.2/uninstall-senandung-v3.5.2.sh) --user
+bash <(curl -fsSL https://github.com/faisalfa123/Senandung/releases/download/v3.5.3/uninstall-senandung-v3.5.3.sh) --user
 ```
 
 **One-Liner dari Branch Utama / Repo Lokal:**
@@ -140,7 +143,7 @@ Urutan prioritas konfigurasi: **CLI Flags > OS Environment Variables > File `.en
 
 ---
 
-## REST API Endpoints (v3.5.2)
+## REST API Endpoints (v3.5.3)
 
 | Endpoint | Method | Auth | Deskripsi |
 | :--- | :--- | :--- | :--- |
@@ -150,7 +153,7 @@ Urutan prioritas konfigurasi: **CLI Flags > OS Environment Variables > File `.en
 | `/api/v1/tracks/{id}` | `DELETE` | `X-Admin-Pin` | Hapus lagu secara permanen dari disk, DB, Room, & Playlist |
 | `/api/v1/stream/{track_id}` | `GET` | Publik | Stream audio 64KB dengan HTTP Range (`206` / `416`) & `Cache-Control: private, max-age=3600` |
 | `/api/v1/thumbnail/{id}` | `GET` | Publik | Ambil thumbnail lagu dari LRU disk cache (fallback SVG `no-store`) |
-| `/api/v1/lyrics` | `GET` | Publik | Resolusi lirik sinkron 9 sumber (`.lrc` lokal valid -> YouTube Music #1 online, dll.) |
+| `/api/v1/lyrics` | `GET` | Publik | Resolusi lirik sinkron 9 sumber (prioritas sinkron asli, pembersih tag LRC, koreksi offset) |
 | `/api/v1/lyrics/status` | `GET` | Publik | Ringkasan kelengkapan lirik pustaka (`has_lyrics`, `pending`, `no_lyrics`) |
 | `/api/v1/lyrics/backfill` | `POST` | Publik | Picu pengecekan ulang lirik lagu yang belum tersedia di background (maks 2x) |
 | `/api/v1/lyrics/translate` | `POST` | Publik | Terjemahan & romanisasi baris lirik dengan cache Sled |
@@ -190,7 +193,7 @@ Urutan prioritas konfigurasi: **CLI Flags > OS Environment Variables > File `.en
 ```text
 Senandung/
 ├── .github/workflows/build.yml   # CI/CD build & release multi-arch + aset uninstall per versi
-├── Cargo.toml                    # Konfigurasi crate Rust (v3.5.2, sha2, sled, axum)
+├── Cargo.toml                    # Konfigurasi crate Rust (v3.5.3, sha2, sled, axum)
 ├── CHANGELOG.md                  # Catatan perubahan per versi (Keep a Changelog)
 ├── scripts/
 │   ├── install.sh                # Installer Native Linux (system, --user & senandung-uninstall)

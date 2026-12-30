@@ -1379,3 +1379,84 @@ async fn test_account_auth_legacy_import_registration_lock_and_user_sync() {
     }
     assert!(saw_429, "Expected 429 Too Many Requests after repeated wrong account PIN attempts");
 }
+
+#[tokio::test]
+async fn test_v353_local_lrc_strips_metadata_and_public_api_no_403() {
+    let tmp = tempdir().unwrap();
+    let (state, music_dir) = make_test_state(&tmp);
+    state.ensure_default_lobby().await;
+
+    let wav_path = music_dir.join("GuyonWaton Official - Pisah (Official Music Video).wav");
+    fs::write(&wav_path, vec![0x00u8; 256]).unwrap();
+    let lrc_path = music_dir.join("GuyonWaton Official - Pisah (Official Music Video).lrc");
+    fs::write(
+        &lrc_path,
+        "[ti:Pisah (Official Music Video)]\n[ar:GuyonWaton Official]\n[00:01.00]Baris pertama Pisah\n[00:03.00]Baris kedua Pisah\n",
+    )
+    .unwrap();
+
+    state
+        .db
+        .save_track(&Track {
+            id: "local_pisah_v353".to_string(),
+            youtube_id: "local_pisah_v353".to_string(),
+            title: "Pisah (Official Music Video)".to_string(),
+            artist: "GuyonWaton Official".to_string(),
+            duration_sec: 6,
+            thumbnail_url: "".to_string(),
+            file_path: wav_path,
+            added_by: "test".to_string(),
+            added_at_ms: 1,
+        })
+        .unwrap();
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let app = build_router(state);
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+
+    for path in [
+        "/api/v1/downloads",
+        "/api/v1/rooms",
+        "/api/v1/lyrics/status",
+    ] {
+        let resp = send_raw_http_close(
+            addr,
+            &format!("GET {} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n", path, addr),
+        )
+        .await;
+        assert!(resp.starts_with("HTTP/1.1 200 OK"), "{} -> {}", path, resp);
+    }
+
+    let stream_resp = send_raw_http_close(
+        addr,
+        &format!(
+            "GET /api/v1/stream/local_pisah_v353 HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+            addr
+        ),
+    )
+    .await;
+    assert!(
+        stream_resp.starts_with("HTTP/1.1 200 OK")
+            || stream_resp.starts_with("HTTP/1.1 206 Partial Content"),
+        "{}",
+        stream_resp
+    );
+
+    let lyrics_resp = send_raw_http_close(
+        addr,
+        &format!(
+            "GET /api/v1/lyrics?track_id=local_pisah_v353&title=Pisah&artist=GuyonWaton%20Official HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+            addr
+        ),
+    )
+    .await;
+    assert!(lyrics_resp.starts_with("HTTP/1.1 200 OK"), "{}", lyrics_resp);
+    assert!(lyrics_resp.contains("\"sync_type\":\"line\""), "{}", lyrics_resp);
+    assert!(lyrics_resp.contains("Baris pertama Pisah"), "{}", lyrics_resp);
+    assert!(lyrics_resp.contains("Baris kedua Pisah"), "{}", lyrics_resp);
+    assert!(!lyrics_resp.contains("[ti:"), "metadata [ti:] leaked: {}", lyrics_resp);
+    assert!(!lyrics_resp.contains("[ar:"), "metadata [ar:] leaked: {}", lyrics_resp);
+}

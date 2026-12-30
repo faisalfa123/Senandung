@@ -1,9 +1,25 @@
-# Release Notes - Senandung v3.5.2 (Stability, Sync, Batch Playlist & Account Edition)
+# Release Notes - Senandung v3.5.3 (Synced Lyrics 60fps, Split Focus Drawer & Concert Poster Edition)
+
+**Tanggal Rilis:** 30 Desember 2026
+**Status:** Native Linux Patch / Bugfix & Visual Refresh Release (`v3.5.3`)
+
+## Ringkasan Perubahan (v3.5.3)
+
+- **Sinkronisasi Lirik 60fps, Pembersih Metadata LRC & Offset Per-Lagu (`Paskan`):** Prioritas lirik sinkron asli (`syllable` > `word` > `line`) lintas penyedia, pembersihan tag `[ti:]`/`[ar:]`/`[al:]`/`[by:]`/`[offset:]` (termasuk BOM UTF-8), koreksi tanda `[offset:]`, pemilihan kandidat berdasar kedekatan durasi di LRCLib/NetEase/KuGou, auto-upgrade sidecar `.lrc` lama, loop `requestAnimationFrame` 60fps, kontrol `-250ms`/`+250ms` per lagu (ketuk label untuk reset), dan tombol 1-ketuk `Paskan`.
+- **Mode Fokus Musik Terpisah & Panel Detail:** Di ponsel, Fokus Musik mengisi penuh `100dvh` dengan bar pemicu penghubung `Lirik | Antrean | Info` di bagian bawah. Ketuk tab atau geser ke atas untuk membuka panel detail layar penuh dengan mini-header dan tombol kembali; di Desktop/Tablet tersedia tombol perluas panel detail.
+- **Penyegaran Visual Ekspresif Poster Konser:** Palet ambien 2 warna dinamis dari sampul lagu (tanpa halo ungu default), sapuan ambien Beranda, tipografi poster lebih tegas, animasi spring halus (menghormati `prefers-reduced-motion`), serta auto-crop thumbnail YouTube 4:3 agar bebas garis hitam.
+- **Pengelompokan Cerdas Grup Band & Album:** Menggabungkan variasi nama (`GuyonWaton Official` + `Guyon Waton` -> `Guyon Waton`), menyaring label/channel umum (seperti `NAGASWARA`), dan menampilkan banner kategori aktif dengan tombol `Putar Semua` dan `Semua Lagu`.
+- **Perbaikan Antrean Live Room:** Menghapus pemutaran lokal prematur saat memilih lagu dari antrean Mode Fokus di dalam Live Room.
+- **Panduan Pengguna Baru 7 Langkah Anti-Tumpang-Tindih:** Kartu tutorial tidak lagi menutupi tombol bawah (`#player-bar` atau tab bawah) di layar ponsel kecil berkat penempatan di atas target dengan `max-height` terkunci dan panah penunjuk arah.
+
+---
+
+## Senandung v3.5.2 (Stability, Sync, Batch Playlist & Account Edition)
 
 **Tanggal Rilis:** 30 Desember 2026
 **Status:** Native Linux Patch / Bugfix Release (`v3.5.2`)
 
-## Ringkasan Perubahan (v3.5.2)
+### Ringkasan Perubahan (v3.5.2)
 
 - **Audio Layar Mati iPhone (iOS PWA):** Menggunakan elemen `<audio id="senandung-audio" preload="auto" playsinline webkit-playsinline>` langsung di DOM, menambahkan meta tag `apple-mobile-web-app-*`, mengonversi URL artwork Media Session ke absolut, dan memperbarui `navigator.mediaSession.setPositionState()` secara berkala.
 - **Live Room Tahan Kunci Layar:** Menghapus auto-exit `leaveLiveRoomToSolo(true)` dari event `pagehide`, `beforeunload`, dan `visibilitychange`. Room aktif disimpan di `localStorage` (`senandung_active_room_v1`) dan otomatis menyambung ulang saat WebSocket pulih atau perangkat bangun.

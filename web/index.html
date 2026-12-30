@@ -44,7 +44,7 @@
   <noscript>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,600..900&family=Geist:wght@400..800&display=swap">
   </noscript>
-  <link rel="stylesheet" href="/style.css?v=3.5.2">
+  <link rel="stylesheet" href="/style.css?v=3.5.3">
 </head>
 <body>
   <a href="#main-content" class="ox-skip-link">Lewati ke konten utama</a>
@@ -75,7 +75,7 @@
         </span>
         <span class="ox-brand-text">
           <span class="ox-brand-name">Senandung</span>
-          <span class="ox-brand-ver">v3.5.2</span>
+          <span class="ox-brand-ver">v3.5.3</span>
         </span>
       </a>
     </div>
@@ -228,7 +228,7 @@
         </div>
         <div class="ox-side-stat">
           <span class="ox-side-stat-title" id="device-name-display">Memuat perangkat...</span>
-          <span class="ox-side-stat-sub" id="server-version-badge">v3.5.2</span>
+          <span class="ox-side-stat-sub" id="server-version-badge">v3.5.3</span>
         </div>
       </div>
     </aside>
@@ -387,6 +387,18 @@
           <div id="library-empty-state" class="ox-empty-card hidden">
             <p class="ox-empty-title">Tidak ada lagu ditemukan</p>
             <p class="ox-empty-sub">Coba kata kunci lain atau buka tab Eksplorasi untuk mengunduh lagu baru ke server.</p>
+          </div>
+
+          <div id="home-category-banner" class="ox-category-banner hidden" role="region" aria-label="Kategori aktif">
+            <div class="ox-category-banner-meta">
+              <span id="home-category-kicker" class="ox-category-kicker">Grup Band</span>
+              <strong id="home-category-title">-</strong>
+              <span id="home-category-count" class="ox-muted-sm">0 lagu</span>
+            </div>
+            <div class="ox-category-banner-actions">
+              <button type="button" id="btn-category-play-all" class="ox-primary-btn ox-btn-sm">Putar Semua</button>
+              <button type="button" id="btn-category-clear" class="ox-pill-btn ox-btn-sm">Semua Lagu</button>
+            </div>
           </div>
 
           <div class="ox-list-rows" id="server-library-list" aria-label="Daftar Semua Lagu"></div>
@@ -1057,7 +1069,7 @@
                   <span class="ox-settings-desc">Ringkasan pembaruan dan fitur baru di versi saat ini</span>
                 </span>
                 <span class="ox-settings-end">
-                  <span class="ox-settings-value">v3.5.2</span>
+                  <span class="ox-settings-value">v3.5.3</span>
                   <svg class="ox-settings-chev" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
                 </span>
               </button>
@@ -1111,7 +1123,7 @@
                   <span class="ox-settings-desc" id="settings-server-arch">Mendeteksi arsitektur server...</span>
                 </span>
                 <span class="ox-settings-end">
-                  <span class="ox-settings-value" id="settings-server-version">v3.5.2</span>
+                  <span class="ox-settings-value" id="settings-server-version">v3.5.3</span>
                 </span>
               </div>
             </div>
@@ -1148,15 +1160,17 @@
           aria-label="Buka tampilan fokus Sedang Diputar"
           title="Klik untuk tampilan fokus"
         >
-          <img
-            id="now-playing-artwork"
-            class="ox-player-thumb"
-            src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' rx='12' fill='%231b1918'/%3E%3Ccircle cx='40' cy='40' r='18' stroke='%23ff4e43' stroke-width='3' fill='none'/%3E%3Ccircle cx='40' cy='40' r='5' fill='%23faf7f7'/%3E%3C/svg%3E"
-            alt="Sampul lagu aktif"
-            width="48"
-            height="48"
-            fetchpriority="high"
-          >
+          <span class="ox-player-thumb-wrap">
+            <img
+              id="now-playing-artwork"
+              class="ox-player-thumb"
+              src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' rx='12' fill='%231b1918'/%3E%3Ccircle cx='40' cy='40' r='18' stroke='%23ff4e43' stroke-width='3' fill='none'/%3E%3Ccircle cx='40' cy='40' r='5' fill='%23faf7f7'/%3E%3C/svg%3E"
+              alt="Sampul lagu aktif"
+              width="48"
+              height="48"
+              fetchpriority="high"
+            >
+          </span>
           <div class="ox-player-meta">
             <div class="ox-player-title" id="now-playing-title">Pilih lagu di Beranda untuk memutar</div>
             <div class="ox-player-artist">
@@ -1510,14 +1524,16 @@
       <div class="ox-np-stage-grid">
         <section class="ox-np-main-col" aria-label="Layar Fokus Musik">
           <div class="ox-np-art-stage">
-            <img
-              id="np-modal-art"
-              class="ox-np-art"
-              width="360"
-              height="360"
-              src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' viewBox='0 0 360 360'%3E%3Crect width='360' height='360' rx='24' fill='%231b1918'/%3E%3Ccircle cx='180' cy='180' r='78' stroke='%23ff4e43' stroke-width='6' fill='none'/%3E%3Ccircle cx='180' cy='180' r='22' fill='%23faf7f7'/%3E%3C/svg%3E"
-              alt="Sampul lagu sedang diputar"
-            >
+            <div class="ox-np-art-frame" id="np-art-frame">
+              <img
+                id="np-modal-art"
+                class="ox-np-art"
+                width="360"
+                height="360"
+                src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' viewBox='0 0 360 360'%3E%3Crect width='360' height='360' rx='24' fill='%231b1918'/%3E%3Ccircle cx='180' cy='180' r='78' stroke='%23ff4e43' stroke-width='6' fill='none'/%3E%3Ccircle cx='180' cy='180' r='22' fill='%23faf7f7'/%3E%3C/svg%3E"
+                alt="Sampul lagu sedang diputar"
+              >
+            </div>
           </div>
 
           <div class="ox-np-info">
@@ -1570,8 +1586,37 @@
           </div>
         </section>
 
-        <aside class="ox-np-side-col" aria-label="Lirik, Antrean, dan Info Lagu">
-          <div class="ox-np-panel-tabs" role="tablist">
+        <aside id="np-detail-drawer" class="ox-np-side-col" aria-label="Lirik, Antrean, dan Info Lagu">
+          <div class="ox-np-mini-header" id="np-mini-header">
+            <button type="button" id="btn-np-drawer-handle" class="ox-np-drawer-handle" aria-label="Tutup panel detail" aria-expanded="false">
+              <span class="ox-np-drawer-pill" aria-hidden="true"></span>
+            </button>
+            <div class="ox-np-mini-row">
+              <div class="ox-np-mini-thumb-wrap">
+                <img id="np-mini-art" width="44" height="44" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Crect width='44' height='44' rx='8' fill='%231b1918'/%3E%3Ccircle cx='22' cy='22' r='10' stroke='%23ff4e43' stroke-width='2.5' fill='none'/%3E%3C/svg%3E">
+              </div>
+              <div class="ox-np-mini-meta">
+                <strong id="np-mini-title" class="ox-np-mini-title">Pilih lagu di Beranda</strong>
+                <span id="np-mini-artist" class="ox-np-mini-artist">Mode Solo Aktif</span>
+              </div>
+              <button type="button" id="btn-np-mini-play" class="ox-icon-btn ox-np-mini-play" aria-label="Putar atau Jeda">
+                <svg id="np-mini-icon-play" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M8 5v14l11-7z"/>
+                </svg>
+                <svg id="np-mini-icon-pause" class="hidden" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                </svg>
+              </button>
+              <button type="button" id="btn-np-drawer-collapse" class="ox-icon-btn" aria-label="Kembali ke Mode Fokus Musik" title="Kembali ke Mode Fokus">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="ox-np-panel-tabs" id="np-drawer-trigger-bar" role="tablist">
+            <span class="ox-np-bridge-grip" aria-hidden="true"></span>
             <button
               type="button"
               id="btn-np-tab-lyrics"
@@ -1602,6 +1647,21 @@
             >
               Info
             </button>
+            <button
+              type="button"
+              id="btn-np-expand-detail"
+              class="ox-icon-btn ox-np-expand-btn"
+              aria-label="Perluas panel detail"
+              aria-pressed="false"
+              title="Perluas / Kembalikan Panel Detail"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 3 21 3 21 9"/>
+                <polyline points="9 21 3 21 3 15"/>
+                <line x1="21" y1="3" x2="14" y2="10"/>
+                <line x1="3" y1="21" x2="10" y2="14"/>
+              </svg>
+            </button>
           </div>
 
           <div id="np-panel-lyrics" class="ox-np-panel ox-np-lyrics-panel" role="tabpanel" aria-labelledby="btn-np-tab-lyrics">
@@ -1622,9 +1682,10 @@
               <div class="ox-lyrics-tool-pills">
                 <button type="button" id="btn-np-lyrics-roma" class="ox-mini-pill" aria-pressed="false" title="Tampilkan atau sembunyikan romanisasi">Roma</button>
                 <button type="button" id="btn-np-lyrics-trans" class="ox-mini-pill" aria-pressed="false" title="Tampilkan atau sembunyikan terjemahan">Terj</button>
-                <button type="button" id="btn-np-offset-dec" class="ox-mini-pill" aria-label="Majukan lirik 100ms">-</button>
-                <span id="np-offset-label" class="ox-offset-mini-label">0ms</span>
-                <button type="button" id="btn-np-offset-inc" class="ox-mini-pill" aria-label="Mundurkan lirik 100ms">+</button>
+                <button type="button" id="btn-np-offset-dec" class="ox-mini-pill" aria-label="Mundurkan lirik 250ms" title="Mundurkan lirik 250ms">-0.25s</button>
+                <button type="button" id="np-offset-label" class="ox-offset-mini-label" title="Ketuk untuk reset offset lagu ini ke 0ms">0ms</button>
+                <button type="button" id="btn-np-offset-inc" class="ox-mini-pill" aria-label="Majukan lirik 250ms" title="Majukan lirik 250ms">+0.25s</button>
+                <button type="button" id="btn-np-sync-here" class="ox-mini-pill ox-mini-pill--accent" title="Paskan baris lirik aktif atau yang dipilih ke detik audio sekarang">Paskan</button>
                 <button type="button" id="btn-np-open-lyrics-settings" class="ox-mini-pill" title="Atur sumber dan gaya lirik">Atur</button>
               </div>
             </div>
@@ -1867,8 +1928,8 @@
     <div class="ox-modal-card ox-modal-wide ox-guide-card">
       <div class="ox-modal-header">
         <div class="ox-guide-head-text">
-          <span id="update-guide-badge" class="ox-guide-badge">Pembaruan Minor · v3.5.2</span>
-          <h2 id="update-guide-title" class="ox-modal-title">Selamat datang di Senandung v3.5.2</h2>
+          <span id="update-guide-badge" class="ox-guide-badge">Pembaruan Minor · v3.5.3</span>
+          <h2 id="update-guide-title" class="ox-modal-title">Selamat datang di Senandung v3.5.3</h2>
         </div>
         <button type="button" id="btn-close-update-guide" class="ox-icon-btn" aria-label="Tutup ringkasan pembaruan">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.71 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.29-6.3z"/></svg>
@@ -1899,6 +1960,7 @@
         <button type="button" id="btn-tour-next" class="ox-primary-btn ox-btn-sm">Lanjut</button>
       </div>
     </div>
+    <span id="tour-card-arrow" class="ox-tour-arrow hidden" aria-hidden="true"></span>
   </div>
 
   <!-- Floating Batch Selection Bar -->
@@ -2044,6 +2106,6 @@
   <!-- Dedicated DOM Audio Element for reliable iOS/Safari background & lock-screen playback -->
   <audio id="senandung-audio" preload="auto" playsinline webkit-playsinline></audio>
 
-  <script src="/app.js?v=3.5.2" defer></script>
+  <script src="/app.js?v=3.5.3" defer></script>
 </body>
 </html>

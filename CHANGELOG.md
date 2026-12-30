@@ -3,6 +3,19 @@
 Semua perubahan penting pada proyek **Senandung** dicatat di berkas ini.
 Format mengacu pada prinsip [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan penomoran versi SemVer.
 
+## [3.5.3] - 2026-12-30
+
+### Diperbaiki
+- **Sinkronisasi lirik terlambat & bocor tag metadata LRC**: memprioritaskan lirik sinkron asli (`syllable` > `word` > `line`) di seluruh penyedia aktif sebelum fallback ke `estimated`/`plain`, menghapus tag metadata `[ti:]`/`[ar:]`/`[al:]`/`[by:]`/`[offset:]` (termasuk BOM UTF-8) agar tidak bocor menjadi baris pertama, memperbaiki tanda `[offset:]`, mencocokkan kandidat LRCLib/NetEase/KuGou berdasarkan kedekatan durasi, meng-upgrade otomatis sidecar `.lrc` lama yang hanya `estimated`, memakai durasi audio efektif dari UI, dan mengganti polling 90ms menjadi loop `requestAnimationFrame` 60fps yang hanya aktif saat lirik tampil & berputar.
+- **Layar Mode Fokus & Panel Detail terpotong di ponsel**: memisahkan tampilan Fokus Musik (layar penuh `100dvh`) dan Panel Detail (`Lirik | Antrean | Info`) dengan bar pemicu penghubung di bagian bawah. Mengetuk tab atau menggeser ke atas membuka panel detail layar penuh lengkap dengan mini-header dan gestur geser turun/tombol tutup/`Escape`. Di Desktop dan Tablet tersedia tombol perluas panel detail.
+- **Pengkategorian Beranda terpecah per lagu/channel**: menormalkan nama artis/band (case-insensitive, menghapus `Official`, `- Topic`, `VEVO`, `Channel`, `Records`, `TV`, dan menyaring label umum seperti `NAGASWARA`), menggabungkan variasi spasi (contoh `GuyonWaton Official` + `Guyon Waton` menjadi `Guyon Waton`), serta memfilter daftar lagu lewat banner kategori aktif dengan tombol `Putar Semua` dan `Semua Lagu`.
+- **Antrean Live Room premature play**: menghapus pemanggilan `playTrackDirectly` lokal sebelum respons server saat memilih lagu di antrean Mode Fokus dalam Live Room.
+- **Panduan tutorial menutupi tombol bawah di ponsel**: menghapus aturan center paksa pada layar `<420px`, menghitung ruang atas/bawah dengan `max-height` terkunci agar kartu tutorial selalu berada di atas kontrol bawah (`#player-bar` / tab bawah) dengan panah penunjuk arah (`#tour-card-arrow`).
+
+### Ditambahkan
+- **Kontrol sinkronisasi lirik per-lagu (`Paskan`)**: penyimpanan offset per lagu di `localStorage` (`senandung_lyrics_track_offsets_v1`, rentang `-15s` s/d `+15s`), tombol `-250ms`/`+250ms`, ketuk label offset untuk reset ke `0ms`, dan tombol 1-ketuk `Paskan` untuk menyejajarkan baris aktif/pilihan dengan detik audio saat ini.
+- **Penyegaran visual Ekspresif Poster Konser**: palet ambien 2 warna dinamis dari sampul lagu (mengganti halo ungu default), sapuan ambien halus di Beranda, tipografi poster lebih tegas (`letter-spacing: -0.025em`), depth inner highlight halus, crop otomatis thumbnail YouTube 4:3 (`scale(1.36)` di dalam frame `overflow: hidden`), animasi spring pegas halus (menghormati `prefers-reduced-motion`), serta panduan interaktif 7 langkah lengkap.
+
 ## [3.5.2] - 2026-12-30
 
 ### Diperbaiki
