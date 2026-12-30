@@ -73,6 +73,8 @@ pub struct RoomState {
     pub play_timestamp: u64,
     pub seek_position_sec: f64,
     pub ntp_offset_ms: i64,
+    #[serde(default)]
+    pub server_now_ms: u64,
     pub connected_users: Vec<DeviceInfo>,
     #[serde(default)]
     pub shuffle_enabled: bool,
@@ -96,6 +98,7 @@ impl RoomState {
             play_timestamp: current_epoch_ms(),
             seek_position_sec: 0.0,
             ntp_offset_ms: 0,
+            server_now_ms: 0,
             connected_users: Vec::new(),
             shuffle_enabled: false,
             repeat_mode: RepeatMode::Off,
@@ -230,6 +233,7 @@ pub struct AppState {
     pub global_tx: broadcast::Sender<RoomBroadcastEvent>,
     pub thumbnail_cache: Arc<Mutex<ThumbnailCache>>,
     pub admin_limiter: Arc<Mutex<AdminRateLimiter>>,
+    pub auth_limiter: Arc<Mutex<AdminRateLimiter>>,
     pub playlist_lock: Arc<Mutex<()>>,
     pub pending_download_rooms: Arc<Mutex<HashMap<String, Vec<String>>>>,
 }

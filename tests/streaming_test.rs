@@ -63,6 +63,7 @@ fn make_test_state(tmp: &tempfile::TempDir, music_dir: std::path::PathBuf) -> Ap
         global_tx,
         thumbnail_cache,
         admin_limiter: Arc::new(Mutex::new(AdminRateLimiter::new())),
+        auth_limiter: Arc::new(Mutex::new(AdminRateLimiter::new())),
         playlist_lock: Arc::new(Mutex::new(())),
         pending_download_rooms: Arc::new(Mutex::new(HashMap::new())),
     }
@@ -123,6 +124,10 @@ async fn test_streaming_track_with_range_requests_and_no_compression() {
         response.headers().get(header::CONTENT_LENGTH).unwrap(),
         "16384"
     );
+    assert_eq!(
+        response.headers().get(header::CACHE_CONTROL).unwrap(),
+        "private, max-age=3600"
+    );
 
     let body_bytes = response.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(body_bytes.len(), 16384);
@@ -144,6 +149,10 @@ async fn test_streaming_track_with_range_requests_and_no_compression() {
     assert_eq!(
         response_range.headers().get(header::CONTENT_LENGTH).unwrap(),
         "1024"
+    );
+    assert_eq!(
+        response_range.headers().get(header::CACHE_CONTROL).unwrap(),
+        "private, max-age=3600"
     );
 
     let range_bytes = response_range.into_body().collect().await.unwrap().to_bytes();

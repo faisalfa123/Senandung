@@ -15,6 +15,7 @@
 | **Multi-Source Lyrics & Translate** | `src/server/lyrics.rs` |
 | **Live Room, WS & NTP Sync** | `src/server/ws.rs`, `src/core/state.rs`, `src/core/sync.rs` |
 | **Admin PIN & Recovery** | `src/core/admin.rs` |
+| **Account, Session & Guest Sync** | `src/core/auth.rs` |
 | **YouTube Downloader (4x3 Fallback)** | `src/server/downloader.rs` |
 | **Static & Disk Cache** | `src/server/static_cache.rs`, `src/core/cache.rs` |
 | **Database (Sled)** | `src/core/db.rs` |
@@ -23,7 +24,7 @@
 | **System, CLI & Storage** | `src/utils/system.rs` |
 | **Frontend UI & PWA** | `web/index.html`, `web/app.js`, `web/style.css`, `web/sw.js` |
 | **Tests** | `tests/` |
-| **Scripts & Config** | `scripts/install.sh`, `scripts/uninstall.sh`, `Cargo.toml` |
+| **Scripts, Changelog & Config** | `scripts/install.sh`, `scripts/uninstall.sh`, `CHANGELOG.md`, `Cargo.toml` |
 
 > **Aturan Update Map**: Jika menambah/memindahkan file atau fitur baru, perbarui tabel di atas di akhir sesi.
 
@@ -52,9 +53,11 @@
   3. `web/index.html` (`?v=...`, badge versi)
   4. `web/sw.js` (header versi cleanup)
   5. `web/app.js` (`APP_RELEASE_GUIDE` dan header versi)
-  6. `scripts/install.sh`, `.github/workflows/build.yml` fallback tag, `RELEASE_NOTES.md`, `PROJECT_MAP.md`, `README.md`
+  6. `scripts/install.sh`, `scripts/uninstall.sh` (`SENANDUNG_VERSION`), `.github/workflows/build.yml` fallback tag, `CHANGELOG.md`, `RELEASE_NOTES.md`, `PROJECT_MAP.md`, `README.md`
+- **Changelog & Uninstaller Per Versi (Wajib mulai v3.5.2 ke atas)**:
+  - Setiap rilis baru wajib menambah entri di paling atas `CHANGELOG.md`, menyinkronkan `README.md`, menaikkan `SENANDUNG_VERSION` di `scripts/uninstall.sh`, dan mempublikasikan `uninstall.sh` beserta `uninstall-senandung-v<X.Y.Z>.sh` di aset GitHub Release (jangan mengubah rilis lama di bawah `v3.5.2`).
 - **CI/CD**: Jangan hardcode `tag_name` versi lama di `.github/workflows/build.yml` (gunakan ref dinamis).
-- **Verifikasi Wajib**: `cargo test` dan `cargo build --release` sebelum commit/push, serta update `RELEASE_NOTES.md`.
+- **Verifikasi Wajib**: `cargo test`, `bash -n scripts/install.sh scripts/uninstall.sh`, dan `cargo build --release` sebelum commit/push.
 
 ## 🧭 Mandatory Update Popup & Tutorial Rule (AI Wajib Mematuhi)
 Setiap kali AI atau kontributor membuat pembaruan versi Senandung (baik Major `X.0.0` maupun Minor `x.Y.0`), **WAJIB** memperbarui objek `APP_RELEASE_GUIDE` di `web/app.js` sebelum rilis:

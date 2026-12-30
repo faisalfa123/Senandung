@@ -21,8 +21,8 @@ use crate::core::sync::current_epoch_ms;
 use crate::server::downloader::{search_youtube_async, DownloadJob};
 use crate::utils::system::is_path_within_allowed_music_dirs;
 
-/// 8KB chunk size for audio streaming so audio never buffers inside server RAM.
-const STREAM_CHUNK_SIZE: usize = 8 * 1024;
+/// 64KB chunk size for smooth audio streaming without high syscall overhead or RAM buffering.
+const STREAM_CHUNK_SIZE: usize = 64 * 1024;
 
 #[derive(Debug, Serialize)]
 pub struct HealthResponse {
@@ -330,6 +330,7 @@ pub async fn delete_track_handler(
     let _ = state.db.delete_track(&track.id);
     let _ = state.db.delete_lyrics_meta(&track.id);
     let _ = state.db.clear_cached_lyrics_for_track(&track.id);
+    let _ = state.db.remove_track_from_all_user_data(&track.id);
     state.remove_track_globally(&track.id).await;
 
     (
@@ -473,6 +474,7 @@ pub async fn stream_track_handler(
                     .status(StatusCode::PARTIAL_CONTENT)
                     .header(header::CONTENT_TYPE, content_type)
                     .header(header::ACCEPT_RANGES, "bytes")
+                    .header(header::CACHE_CONTROL, "private, max-age=3600")
                     .header(header::CONTENT_LENGTH, length.to_string())
                     .header(header::CONTENT_RANGE, content_range)
                     .body(Body::from_stream(stream))
@@ -489,6 +491,7 @@ pub async fn stream_track_handler(
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, content_type)
         .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::CACHE_CONTROL, "private, max-age=3600")
         .header(header::CONTENT_LENGTH, total_size.to_string())
         .body(Body::from_stream(stream))
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
@@ -1347,4 +1350,613 @@ pub async fn trigger_lyrics_backfill_handler(
         })),
     )
         .into_response()
+}
+
+// ============================================================================
+// Account Authentication (Username + 6-Digit PIN) & Per-User Data Sync API
+// ============================================================================
+
+#[derive(Debug, Deserialize)]
+pub struct AuthCredentialsRequest {
+    pub username: String,
+    pub pin: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AdminRegistrationRequest {
+    pub registration_open: bool,
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct BatchPlaylistTracksRequest {
+    #[serde(default)]
+    pub track_ids: Vec<String>,
+    #[serde(default)]
+    pub tracks: Vec<crate::core::state::Track>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct HistoryPushRequest {
+    pub track_id: Option<String>,
+    pub track: Option<crate::core::state::Track>,
+}
+
+fn extract_raw_session_token(headers: &HeaderMap) -> Option<String> {
+    if let Some(tok) = headers
+        .get("x-session-token")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return Some(tok.to_string());
+    }
+    if let Some(auth) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+    {
+        if let Some(stripped) = auth.strip_prefix("Bearer ").or_else(|| auth.strip_prefix("bearer ")) {
+            let t = stripped.trim();
+            if !t.is_empty() {
+                return Some(t.to_string());
+            }
+        }
+    }
+    None
+}
+
+async fn extract_session_user(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(String, crate::core::auth::UserSession), (StatusCode, Json<serde_json::Value>)> {
+    let Some(token) = extract_raw_session_token(headers) else {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "Sesi akun diperlukan. Silakan masuk terlebih dahulu." })),
+        ));
+    };
+    let sess = state
+        .db
+        .get_session(&token)
+        .ok()
+        .flatten()
+        .ok_or_else(|| {
+            (
+                StatusCode::UNAUTHORIZED,
+                Json(serde_json::json!({ "error": "Sesi akun tidak valid atau telah berakhir." })),
+            )
+        })?;
+    Ok((sess.username.clone(), sess))
+}
+
+/// GET /api/v1/auth/status
+pub async fn auth_status_handler(State(state): State<AppState>) -> impl IntoResponse {
+    let cfg = state.db.load_auth_settings().unwrap_or_default();
+    let count = state.db.count_accounts().unwrap_or(0);
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "registration_open": cfg.registration_open,
+            "account_count": count
+        })),
+    )
+}
+
+/// POST /api/v1/auth/register
+pub async fn auth_register_handler(
+    State(state): State<AppState>,
+    Json(payload): Json<AuthCredentialsRequest>,
+) -> impl IntoResponse {
+    let _guard = state.playlist_lock.lock().await;
+    let mut cfg = state.db.load_auth_settings().unwrap_or_default();
+    if !cfg.registration_open {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({
+                "error": "Pendaftaran akun baru sedang dikunci oleh Admin."
+            })),
+        );
+    }
+
+    let (username_key, username_display) = match crate::core::auth::normalize_username(&payload.username) {
+        Ok(pair) => pair,
+        Err(msg) => {
+            return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": msg })));
+        }
+    };
+    let pin = match crate::core::auth::validate_account_pin(&payload.pin) {
+        Ok(p) => p,
+        Err(msg) => {
+            return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": msg })));
+        }
+    };
+
+    if matches!(state.db.get_account(&username_key), Ok(Some(_))) {
+        return (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({ "error": "Username sudah terdaftar. Silakan masuk atau pilih nama lain." })),
+        );
+    }
+
+    let acct = crate::core::auth::UserAccount::new(username_key.clone(), username_display.clone(), &pin);
+    if let Err(e) = state.db.save_account(&acct) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        );
+    }
+
+    // Automatically import legacy shared server playlists into the very first account created.
+    let mut legacy_imported = false;
+    if !cfg.legacy_playlists_imported {
+        if let Ok(legacy_map) = state.db.load_custom_playlists() {
+            let has_non_empty = legacy_map.values().any(|v| !v.is_empty()) || legacy_map.len() > 1;
+            if has_non_empty {
+                let _ = state.db.save_user_playlists(&username_key, &legacy_map);
+                legacy_imported = true;
+            }
+        }
+        cfg.legacy_playlists_imported = true;
+        let _ = state.db.save_auth_settings(&cfg);
+    }
+
+    let sess = match state.db.create_session(&username_key) {
+        Ok(s) => s,
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": e.to_string() })),
+            );
+        }
+    };
+
+    (
+        StatusCode::CREATED,
+        Json(serde_json::json!({
+            "token": sess.token,
+            "username": username_key,
+            "username_display": username_display,
+            "legacy_imported": legacy_imported
+        })),
+    )
+}
+
+/// POST /api/v1/auth/login
+pub async fn auth_login_handler(
+    State(state): State<AppState>,
+    Json(payload): Json<AuthCredentialsRequest>,
+) -> impl IntoResponse {
+    let (username_key, _) = match crate::core::auth::normalize_username(&payload.username) {
+        Ok(pair) => pair,
+        Err(msg) => {
+            return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": msg })));
+        }
+    };
+    let pin = match crate::core::auth::validate_account_pin(&payload.pin) {
+        Ok(p) => p,
+        Err(msg) => {
+            return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": msg })));
+        }
+    };
+
+    let bucket = format!("acct:{}", username_key);
+    let now_ms = current_epoch_ms();
+    {
+        let mut limiter = state.auth_limiter.lock().await;
+        if let Err(wait_secs) = limiter.check_allowed(&bucket, now_ms) {
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(serde_json::json!({
+                    "error": format!("Terlalu banyak percobaan PIN. Coba lagi dalam {} detik.", wait_secs)
+                })),
+            );
+        }
+    }
+
+    let acct = match state.db.get_account(&username_key).ok().flatten() {
+        Some(a) => a,
+        None => {
+            let mut limiter = state.auth_limiter.lock().await;
+            limiter.record_failure(&bucket, now_ms);
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(serde_json::json!({ "error": "Username atau PIN 6 digit salah." })),
+            );
+        }
+    };
+
+    if !acct.verify_pin(&pin) {
+        let mut limiter = state.auth_limiter.lock().await;
+        limiter.record_failure(&bucket, now_ms);
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "Username atau PIN 6 digit salah." })),
+        );
+    }
+
+    {
+        let mut limiter = state.auth_limiter.lock().await;
+        limiter.record_success(&bucket);
+    }
+
+    let sess = match state.db.create_session(&username_key) {
+        Ok(s) => s,
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": e.to_string() })),
+            );
+        }
+    };
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "token": sess.token,
+            "username": acct.username,
+            "username_display": acct.username_display
+        })),
+    )
+}
+
+/// POST /api/v1/auth/logout
+pub async fn auth_logout_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    if let Some(tok) = extract_raw_session_token(&headers) {
+        let _ = state.db.delete_session(&tok);
+    }
+    (StatusCode::OK, Json(serde_json::json!({ "status": "ok" })))
+}
+
+/// GET /api/v1/auth/me
+pub async fn auth_me_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let (username_key, _) = match extract_session_user(&state, &headers).await {
+        Ok(pair) => pair,
+        Err(err) => return err,
+    };
+    let display = state
+        .db
+        .get_account(&username_key)
+        .ok()
+        .flatten()
+        .map(|a| a.username_display)
+        .unwrap_or_else(|| username_key.clone());
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "authenticated": true,
+            "username": username_key,
+            "username_display": display
+        })),
+    )
+}
+
+/// POST /api/v1/admin/registration
+pub async fn admin_set_registration_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<AdminRegistrationRequest>,
+) -> impl IntoResponse {
+    if let Err(err) = verify_admin_pin_header(&state, &headers).await {
+        return err;
+    }
+    let mut cfg = state.db.load_auth_settings().unwrap_or_default();
+    cfg.registration_open = payload.registration_open;
+    if let Err(e) = state.db.save_auth_settings(&cfg) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        );
+    }
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "status": "ok",
+            "registration_open": cfg.registration_open
+        })),
+    )
+}
+
+/// GET /api/v1/me/playlists
+pub async fn me_list_playlists_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let (username_key, _) = match extract_session_user(&state, &headers).await {
+        Ok(pair) => pair,
+        Err(err) => return err,
+    };
+    let playlists = state
+        .db
+        .load_user_playlists(&username_key)
+        .unwrap_or_default();
+    (StatusCode::OK, Json(serde_json::json!({ "playlists": playlists })))
+}
+
+/// POST /api/v1/me/playlists
+pub async fn me_create_playlist_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<CreatePlaylistRequest>,
+) -> impl IntoResponse {
+    let (username_key, _) = match extract_session_user(&state, &headers).await {
+        Ok(pair) => pair,
+        Err(err) => return err,
+    };
+    let name = match validate_playlist_name(&payload.name) {
+        Ok(n) => n.to_string(),
+        Err(err) => return err,
+    };
+    let _guard = state.playlist_lock.lock().await;
+    let mut playlists = state
+        .db
+        .load_user_playlists(&username_key)
+        .unwrap_or_default();
+    let created = if playlists.contains_key(&name) {
+        false
+    } else {
+        playlists.insert(name.clone(), Vec::new());
+        let _ = state.db.save_user_playlists(&username_key, &playlists);
+        true
+    };
+    (
+        if created { StatusCode::CREATED } else { StatusCode::OK },
+        Json(serde_json::json!({
+            "status": "ok",
+            "created": created,
+            "name": name,
+            "playlists": playlists
+        })),
+    )
+}
+
+/// POST /api/v1/me/playlists/:name/tracks
+pub async fn me_add_playlist_track_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(raw_name): Path<String>,
+    Json(track): Json<crate::core::state::Track>,
+) -> impl IntoResponse {
+    let (username_key, _) = match extract_session_user(&state, &headers).await {
+        Ok(pair) => pair,
+        Err(err) => return err,
+    };
+    let name = match validate_playlist_name(&raw_name) {
+        Ok(n) => n.to_string(),
+        Err(err) => return err,
+    };
+    let _guard = state.playlist_lock.lock().await;
+    let mut playlists = state
+        .db
+        .load_user_playlists(&username_key)
+        .unwrap_or_default();
+    let list = playlists.entry(name.clone()).or_default();
+    if !list.iter().any(|t| t.id == track.id) {
+        list.push(track);
+    }
+    if let Err(e) = state.db.save_user_playlists(&username_key, &playlists) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        );
+    }
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "status": "ok",
+            "playlists": playlists
+        })),
+    )
+}
+
+/// POST /api/v1/me/playlists/:name/tracks/batch
+pub async fn me_add_playlist_tracks_batch_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(raw_name): Path<String>,
+    Json(payload): Json<BatchPlaylistTracksRequest>,
+) -> impl IntoResponse {
+    let (username_key, _) = match extract_session_user(&state, &headers).await {
+        Ok(pair) => pair,
+        Err(err) => return err,
+    };
+    let name = match validate_playlist_name(&raw_name) {
+        Ok(n) => n.to_string(),
+        Err(err) => return err,
+    };
+    let _guard = state.playlist_lock.lock().await;
+    let mut playlists = state
+        .db
+        .load_user_playlists(&username_key)
+        .unwrap_or_default();
+    let list = playlists.entry(name.clone()).or_default();
+    let mut added_count = 0usize;
+
+    for tid in payload.track_ids {
+        let clean = tid.trim();
+        if clean.is_empty() || list.iter().any(|t| t.id == clean) {
+            continue;
+        }
+        if let Ok(Some(t)) = state.db.get_track(clean) {
+            list.push(t);
+            added_count += 1;
+        }
+    }
+    for tr in payload.tracks {
+        if tr.id.trim().is_empty() || list.iter().any(|t| t.id == tr.id) {
+            continue;
+        }
+        list.push(tr);
+        added_count += 1;
+    }
+
+    if let Err(e) = state.db.save_user_playlists(&username_key, &playlists) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        );
+    }
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "status": "ok",
+            "added_count": added_count,
+            "playlists": playlists
+        })),
+    )
+}
+
+/// DELETE /api/v1/me/playlists/:name/tracks/:track_id
+pub async fn me_remove_playlist_track_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((raw_name, track_id)): Path<(String, String)>,
+) -> impl IntoResponse {
+    let (username_key, _) = match extract_session_user(&state, &headers).await {
+        Ok(pair) => pair,
+        Err(err) => return err,
+    };
+    let name = match validate_playlist_name(&raw_name) {
+        Ok(n) => n.to_string(),
+        Err(err) => return err,
+    };
+    let _guard = state.playlist_lock.lock().await;
+    let mut playlists = state
+        .db
+        .load_user_playlists(&username_key)
+        .unwrap_or_default();
+    let Some(list) = playlists.get_mut(&name) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "Playlist tidak ditemukan." })),
+        );
+    };
+    list.retain(|t| t.id != track_id);
+    if let Err(e) = state.db.save_user_playlists(&username_key, &playlists) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        );
+    }
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "status": "ok",
+            "playlists": playlists
+        })),
+    )
+}
+
+/// DELETE /api/v1/me/playlists/:name
+pub async fn me_delete_playlist_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(raw_name): Path<String>,
+) -> impl IntoResponse {
+    let (username_key, _) = match extract_session_user(&state, &headers).await {
+        Ok(pair) => pair,
+        Err(err) => return err,
+    };
+    let name = match validate_playlist_name(&raw_name) {
+        Ok(n) => n.to_string(),
+        Err(err) => return err,
+    };
+    let _guard = state.playlist_lock.lock().await;
+    let mut playlists = state
+        .db
+        .load_user_playlists(&username_key)
+        .unwrap_or_default();
+    if name == "Favorit" {
+        playlists.insert("Favorit".to_string(), Vec::new());
+    } else if playlists.remove(&name).is_none() {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "Playlist tidak ditemukan." })),
+        );
+    }
+    if let Err(e) = state.db.save_user_playlists(&username_key, &playlists) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        );
+    }
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "status": "ok",
+            "playlists": playlists
+        })),
+    )
+}
+
+/// GET /api/v1/me/history
+pub async fn me_get_history_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let (username_key, _) = match extract_session_user(&state, &headers).await {
+        Ok(pair) => pair,
+        Err(err) => return err,
+    };
+    let history = state.db.load_user_history(&username_key).unwrap_or_default();
+    (StatusCode::OK, Json(serde_json::json!({ "history": history })))
+}
+
+/// POST /api/v1/me/history
+pub async fn me_push_history_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<HistoryPushRequest>,
+) -> impl IntoResponse {
+    let (username_key, _) = match extract_session_user(&state, &headers).await {
+        Ok(pair) => pair,
+        Err(err) => return err,
+    };
+    let resolved = if let Some(t) = payload.track {
+        Some(t)
+    } else if let Some(ref tid) = payload.track_id {
+        state.db.get_track(tid.trim()).ok().flatten()
+    } else {
+        None
+    };
+    let Some(track) = resolved else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "track atau track_id wajib valid." })),
+        );
+    };
+    let mut history = state.db.load_user_history(&username_key).unwrap_or_default();
+    history.retain(|t| t.id != track.id);
+    history.insert(0, track);
+    history.truncate(60);
+    if let Err(e) = state.db.save_user_history(&username_key, &history) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        );
+    }
+    (StatusCode::OK, Json(serde_json::json!({ "status": "ok", "history": history })))
+}
+
+/// DELETE /api/v1/me/history
+pub async fn me_clear_history_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let (username_key, _) = match extract_session_user(&state, &headers).await {
+        Ok(pair) => pair,
+        Err(err) => return err,
+    };
+    if let Err(e) = state.db.save_user_history(&username_key, &[]) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        );
+    }
+    (StatusCode::OK, Json(serde_json::json!({ "status": "ok", "history": [] })))
 }

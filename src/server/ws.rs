@@ -158,6 +158,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
                             if state.is_room_alive(rid).await {
                                 let mut snap = handle.state.read().await.clone();
                                 snap.ntp_offset_ms = latest_ntp_offset;
+                                snap.server_now_ms = current_epoch_ms();
                                 let ev = RoomBroadcastEvent::RoomStateSnapshot(snap);
                                 if let Ok(json) = serde_json::to_string(&ev) {
                                     if ws_sender.send(Message::Text(json)).await.is_err() {
@@ -264,7 +265,10 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
 
                                 let (snapshot_for_client, users_list) = {
                                     let mut r_state = candidate_handle.state.write().await;
-                                    r_state.connected_users.retain(|u| u.client_id != client_id);
+                                    r_state.connected_users.retain(|u| {
+                                        u.client_id != client_id
+                                            && !u.device_name.eq_ignore_ascii_case(&current_device_name)
+                                    });
                                     r_state.connected_users.push(DeviceInfo {
                                         client_id: client_id.clone(),
                                         device_name: current_device_name.clone(),
@@ -274,6 +278,7 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
 
                                     let mut snap = r_state.clone();
                                     snap.ntp_offset_ms = ntp_offset;
+                                    snap.server_now_ms = server_now;
                                     (snap, r_state.connected_users.clone())
                                 };
 

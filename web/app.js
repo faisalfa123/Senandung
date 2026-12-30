@@ -1,5 +1,5 @@
-// Senandung v3.5.1 Native Linux Edition:
-// YouTube Music Default Lyrics + Word Guide + Slide Focus + Hidden Admin + Auto-Lyrics Backfill
+// Senandung v3.5.2 Native Linux Edition:
+// iOS Background Audio + Persistent Room + Batch Playlist + Anti-Stutter Sync + Accounts & Guest
 (() => {
   'use strict';
 
@@ -8,14 +8,16 @@
   const STORAGE_KEY_AVATAR = 'senandung_avatar_index';
   const STORAGE_KEY_VIEW = 'senandung_view_mode';
   const STORAGE_KEY_THEME = 'senandung_theme';
-  const STORAGE_KEY_HISTORY = 'senandung_play_history_v3';
-  const STORAGE_KEY_CUSTOM_PL = 'senandung_custom_playlists_v3';
   const STORAGE_KEY_SOLO_STATE = 'senandung_solo_state_v3';
   const SESSION_KEY_ADMIN_PIN = 'senandung_admin_pin_session';
   const STORAGE_KEY_PLAYBACK_MODES = 'senandung_playback_modes_v3';
   const STORAGE_KEY_LYRICS_PREFS = 'senandung_lyrics_prefs_v2';
   const STORAGE_KEY_LYRICS_PREFS_OLD = 'senandung_lyrics_prefs_v1';
   const STORAGE_KEY_LAST_VERSION = 'senandung_last_seen_version';
+  const STORAGE_KEY_ACTIVE_ROOM = 'senandung_active_room_v1';
+  const STORAGE_KEY_SESSION_TOKEN = 'senandung_session_token_v1';
+  const STORAGE_KEY_GUEST_PL = 'senandung_guest_playlists_v1';
+  const STORAGE_KEY_GUEST_HISTORY = 'senandung_guest_history_v1';
 
   const LYRICS_PROVIDERS = [
     { id: 'local', label: 'Lokal (.lrc)', desc: 'File .lrc valid atau Enhanced LRC di folder musik server' },
@@ -30,68 +32,68 @@
   ];
 
   const APP_RELEASE_GUIDE = {
-    version: '3.5.1',
+    version: '3.5.2',
     type: 'patch', // 'major' | 'minor' | 'patch'
-    title: 'Perbaikan Bug Senandung v3.5.1',
-    subtitle: 'Lirik default YouTube Music dengan panduan kata berjalan, animasi naik/turun Mode Fokus, Sleep Timer di bar bawah, Mode Admin tersembunyi, auto-unduh lirik, tata letak penuh, dan tab mobile bergeser.',
+    title: 'Perbaikan Bug Senandung v3.5.2',
+    subtitle: 'Audio latar belakang iPhone, Room tahan kunci layar, tambah playlist sekaligus, streaming anti patah-patah, sinkronisasi SNTP lebih presisi, kartu album seragam, serta sistem Akun dan Guest.',
     changes: [
       {
-        title: 'Lirik Default YouTube Music & Panduan Kata Aktif',
-        desc: 'Urutan online default kini dimulai dari YouTube Music (mencoba timed lyrics ANDROID_MUSIC lalu fallback estimasi). Lirik lokal rusak seperti "Format: MP3" disaring otomatis, dan kata aktif disorot berjalan halus.'
+        title: 'Audio Layar Mati iPhone & Media Session Lebih Stabil',
+        desc: 'Memakai elemen audio DOM dengan playsinline, meta tag PWA iOS, URL sampul absolut, serta pembaruan posisi Media Session agar pemutaran tetap lancar saat layar dikunci.'
       },
       {
-        title: 'Animasi Naik & Turun Mode Fokus',
-        desc: 'Menekan lagu/Fokus kini menggeser panggung Mode Fokus naik dari bawah, dan tombol Tutup (atau Escape) menggesernya turun kembali dengan mulus.'
+        title: 'Live Room Tidak Keluar Otomatis Saat Layar Mati',
+        desc: 'Mengunci layar atau pindah aplikasi tidak lagi mengeluarkan perangkat ke Mode Solo. Room aktif disimpan lokal dan tersambung ulang otomatis saat perangkat bangun.'
       },
       {
-        title: 'Sleep Timer Pindah ke Player Bar Bawah',
-        desc: 'Tombol Sleep Timer kini berada langsung di sebelah kiri kontrol volume Player Bar bawah (serta ikon bulan ringkas di topbar Mode Fokus untuk ponsel).'
+        title: 'Tambah Banyak Lagu ke Playlist Mode Solo',
+        desc: 'Kini tersedia 3 cara cepat: dialog pemilih multi-playlist dari tombol + Playlist, mode Pilih Banyak di Beranda, dan tombol + Tambah Banyak dengan pencarian di tab Playlist.'
       },
       {
-        title: 'Mode Admin Tersembunyi untuk Pengguna Biasa',
-        desc: 'Tombol Admin disembunyikan di topbar dan Pengaturan. Ketuk logo Senandung 5x dalam 3 detik (atau buka ?admin=1 / #admin) untuk masuk. Saat aktif, badge "Admin Aktif" muncul sebagai penanda.'
+        title: 'Streaming Anti Patah-Patah & Sinkronisasi SNTP Presisi',
+        desc: 'Ukuran chunk streaming naik ke 64 KB dengan cache privat, jitter buffer 350 ms, pemilihan sampel SNTP berdasar RTT terendah, serta koreksi tempo halus playbackRate agar tidak sering melompat.'
       },
       {
-        title: 'Auto-Unduh Lirik & Cek Ulang Pustaka (Maks 2x)',
-        desc: 'Setiap unduhan YouTube baru otomatis menyertakan file .lrc. Lagu lama dicek perlahan di background dengan maksimal 2 percobaan, serta tombol "Cek Ulang" di Pengaturan.'
+        title: 'Ukuran Kartu Album Seragam di Desktop & Ponsel',
+        desc: 'Judul channel panjang pada rak Album & Folder kini terpotong rapi dengan lebar kartu terkunci (180 px desktop, 154 px ponsel) sehingga semua kotak tampil sama besar.'
       },
       {
-        title: 'Tata Letak Penuh & Animasi Geser Tab Mobile',
-        desc: 'Halaman Pengaturan melebar penuh 2 kolom di desktop tanpa ruang kosong kanan, dan navigasi bawah ponsel memiliki indikator pil yang bergeser mulus.'
+        title: 'Sistem Akun (Username + PIN 6 Digit) & Mode Guest Lokal',
+        desc: 'Mode Guest aktif default dan hanya menyimpan playlist serta riwayat di browser lokal. Akun menyinkronkan data antar perangkat, dan Admin dapat mengunci pendaftaran baru.'
       }
     ],
     minorTourSteps: [
       {
         tab: 'beranda',
-        selector: '#btn-sleep-timer',
-        title: 'Sleep Timer di Player Bar',
-        body: 'Pengatur waktu tidur kini ada di Player Bar bawah sebelah kiri volume agar cepat dijangkau tanpa membuka Pengaturan.'
+        selector: '#btn-toggle-batch-select',
+        title: 'Pilih Banyak Lagu di Beranda',
+        body: 'Aktifkan Pilih Banyak untuk mencentang beberapa lagu sekaligus, lalu masukkan semuanya ke satu atau beberapa playlist.'
       },
       {
-        tab: 'beranda',
-        selector: '#btn-player-lyrics, #btn-open-focus-view',
-        title: 'Mode Fokus Naik/Turun & Lirik Kata Aktif',
-        body: 'Buka Mode Fokus untuk melihat animasi naik/turun serta panduan kata aktif yang berjalan otomatis (default YouTube Music).'
-      },
-      {
-        tab: 'pengaturan',
-        selector: '#settings-lyrics-group',
-        title: 'Gaya Kata Aktif & Pengaturan Lirik',
-        body: 'Atur romanisasi, terjemahan, opsi huruf besar kata aktif (contoh: kasih TAU saya), serta urutan 9 sumber lirik.'
+        tab: 'playlist',
+        selector: '#btn-playlist-add-many',
+        title: 'Tambah Banyak dari Tab Playlist',
+        body: 'Gunakan tombol + Tambah Banyak di tab Playlist untuk mencari dan menambahkan banyak lagu dalam sekali klik.'
       },
       {
         tab: 'pengaturan',
-        selector: '#btn-settings-lyrics-backfill',
-        title: 'Status & Cek Ulang Lirik Pustaka',
-        body: 'Pantau jumlah lagu yang sudah punya lirik, belum terunduh, atau tidak tersedia, lalu jalankan Cek Ulang kapan saja.'
+        selector: '#btn-open-account-modal',
+        title: 'Akun Sinkron & Mode Guest Lokal',
+        body: 'Masuk atau daftar dengan Username + PIN 6 digit agar playlist dan riwayat tersinkron antar perangkat, atau tetap pakai Mode Guest lokal.'
+      },
+      {
+        tab: 'room',
+        selector: '#tab-view-room',
+        title: 'Live Room Tahan Kunci Layar',
+        body: 'Room aktif kini tersimpan otomatis sehingga layar mati atau pindah aplikasi tidak lagi mengeluarkan Anda ke Mode Solo.'
       }
     ],
     fullTourSteps: [
       {
         tab: 'beranda',
-        selector: '#tab-view-beranda',
-        title: 'Beranda & Pustaka Lokal',
-        body: 'Jelajahi album, artis, riwayat putar, dan seluruh lagu lokal Anda dari tab Beranda.'
+        selector: '#home-sec-all-songs',
+        title: 'Beranda, Kartu Seragam & Pilih Banyak',
+        body: 'Jelajahi rak Album & Folder yang rapi serta gunakan tombol Pilih Banyak untuk mengatur playlist dengan cepat.'
       },
       {
         tab: 'eksplorasi',
@@ -102,14 +104,14 @@
       {
         tab: 'playlist',
         selector: '#tab-view-playlist',
-        title: 'Playlist & Favorit',
-        body: 'Kelola daftar Favorit dan buat playlist kustom yang tersimpan rapi di database server.'
+        title: 'Playlist Multi-Target & Tambah Banyak',
+        body: 'Kelola Favorit dan playlist kustom Anda secara lokal (Guest) atau tersinkron antar perangkat (Akun) dengan tombol + Tambah Banyak.'
       },
       {
         tab: 'room',
         selector: '#tab-view-room',
-        title: 'Live Room Multi-Perangkat',
-        body: 'Masuk ke Live Room untuk mendengarkan lagu serentak dengan sinkronisasi waktu NTP antar perangkat.'
+        title: 'Live Room Multi-Perangkat & SNTP Presisi',
+        body: 'Masuk ke Live Room dengan sinkronisasi SNTP RTT rendah, koreksi tempo halus, serta penyambungan ulang otomatis saat perangkat bangun.'
       },
       {
         tab: 'beranda',
@@ -119,9 +121,9 @@
       },
       {
         tab: 'pengaturan',
-        selector: '#settings-view-mode-group',
-        title: 'Tata Letak Penuh & Pengaturan Lirik',
-        body: 'Pilih mode Otomatis/Desktop/Tablet/Ponsel, kelola gaya lirik & sumber, serta cek kelengkapan lirik pustaka. Mode Admin dapat dibuka dengan mengetuk logo Senandung 5x.'
+        selector: '#btn-open-account-modal',
+        title: 'Akun, Mode Guest & Kontrol Admin',
+        body: 'Daftar atau masuk akun untuk sinkronisasi playlist dan riwayat. Mode Admin dibuka lewat ketuk logo Senandung 5x untuk mengatur kunci pendaftaran.'
       }
     ]
   };
@@ -286,6 +288,19 @@
     soloTrackIndex: 0,
     playHistory: [],
 
+    // Account & Guest Mode
+    authUser: null,
+    authSessionToken: '',
+    authRegistrationOpen: true,
+    authModalMode: 'login',
+
+    // Batch Playlist Selection (Mode Solo)
+    batchSelectMode: false,
+    batchSelectedIds: new Set(),
+    pickerTargetTracks: [],
+    pickerSelectedNames: new Set(),
+    addManySelectedIds: new Set(),
+
     // Custom Playlists (Tab 3)
     customPlaylists: {
       Favorit: []
@@ -325,12 +340,15 @@
     sleepTimerMinutes: 0,
     sleepTimerHandle: null,
 
-    // WebSocket & Direct HTML5 Audio Element
+    // WebSocket & Direct HTML5 Audio Element (prefer dedicated DOM <audio> for iOS background playback)
     ws: null,
     wsConnected: false,
     reconnectTimer: null,
     scheduledPlayTimer: null,
-    audioEl: new Audio(),
+    periodicNtpTimer: null,
+    lastHardSeekAtMs: 0,
+    lastMediaPosUpdateMs: 0,
+    audioEl: document.getElementById('senandung-audio') || new Audio(),
     audioUnlocked: false,
     pendingPlayPromise: null,
     playGeneration: 0,
@@ -360,6 +378,9 @@
   };
 
   state.audioEl.preload = 'auto';
+  state.audioEl.playsInline = true;
+  state.audioEl.setAttribute('playsinline', '');
+  state.audioEl.setAttribute('webkit-playsinline', '');
   state.audioEl.volume = 0.95;
   state.audioEl.muted = false;
 
@@ -686,7 +707,57 @@
     adminChangePinForm: document.getElementById('admin-change-pin-form'),
     adminChangeNewPin: document.getElementById('admin-change-new-pin'),
     adminChangeConfirmPin: document.getElementById('admin-change-confirm-pin'),
-    btnAdminLock: document.getElementById('btn-admin-lock')
+    btnAdminLock: document.getElementById('btn-admin-lock'),
+    btnAdminToggleRegistration: document.getElementById('btn-admin-toggle-registration'),
+    adminRegStatusLabel: document.getElementById('admin-reg-status-label'),
+    adminRegSwitchVisual: document.getElementById('admin-reg-switch-visual'),
+
+    btnToggleBatchSelect: document.getElementById('btn-toggle-batch-select'),
+    btnPlaylistAddMany: document.getElementById('btn-playlist-add-many'),
+    batchActionBar: document.getElementById('batch-action-bar'),
+    batchSelectedCount: document.getElementById('batch-selected-count'),
+    btnBatchSelectAll: document.getElementById('btn-batch-select-all'),
+    btnBatchAddToPlaylist: document.getElementById('btn-batch-add-to-playlist'),
+    btnBatchCancel: document.getElementById('btn-batch-cancel'),
+
+    settingsAccountBadge: document.getElementById('settings-account-badge'),
+    btnOpenAccountModal: document.getElementById('btn-open-account-modal'),
+    accountModalBackdrop: document.getElementById('account-modal-backdrop'),
+    btnCloseAccountModal: document.getElementById('btn-close-account-modal'),
+    accountModalFeedback: document.getElementById('account-modal-feedback'),
+    accountViewGuest: document.getElementById('account-view-guest'),
+    btnAuthTabLogin: document.getElementById('btn-auth-tab-login'),
+    btnAuthTabRegister: document.getElementById('btn-auth-tab-register'),
+    accountAuthForm: document.getElementById('account-auth-form'),
+    accountUsernameInput: document.getElementById('account-username-input'),
+    accountPinInput: document.getElementById('account-pin-input'),
+    accountRegClosedNote: document.getElementById('account-reg-closed-note'),
+    btnAccountStayGuest: document.getElementById('btn-account-stay-guest'),
+    btnAccountSubmit: document.getElementById('btn-account-submit'),
+    accountViewSignedIn: document.getElementById('account-view-signed-in'),
+    accountSignedName: document.getElementById('account-signed-name'),
+    btnAccountMergeGuest: document.getElementById('btn-account-merge-guest'),
+    btnAccountLogout: document.getElementById('btn-account-logout'),
+
+    playlistPickerModal: document.getElementById('playlist-picker-modal'),
+    playlistPickerTitle: document.getElementById('playlist-picker-title'),
+    playlistPickerSubtitle: document.getElementById('playlist-picker-subtitle'),
+    btnClosePlaylistPicker: document.getElementById('btn-close-playlist-picker'),
+    playlistPickerNewForm: document.getElementById('playlist-picker-new-form'),
+    playlistPickerNewName: document.getElementById('playlist-picker-new-name'),
+    playlistPickerList: document.getElementById('playlist-picker-list'),
+    btnCancelPlaylistPicker: document.getElementById('btn-cancel-playlist-picker'),
+    btnConfirmPlaylistPicker: document.getElementById('btn-confirm-playlist-picker'),
+
+    playlistAddManyModal: document.getElementById('playlist-add-many-modal'),
+    playlistAddManyTitle: document.getElementById('playlist-add-many-title'),
+    playlistAddManySubtitle: document.getElementById('playlist-add-many-subtitle'),
+    btnClosePlaylistAddMany: document.getElementById('btn-close-playlist-add-many'),
+    playlistAddManySearch: document.getElementById('playlist-add-many-search'),
+    btnAddManySelectAll: document.getElementById('btn-add-many-select-all'),
+    playlistAddManyList: document.getElementById('playlist-add-many-list'),
+    btnCancelPlaylistAddMany: document.getElementById('btn-cancel-playlist-add-many'),
+    btnConfirmPlaylistAddMany: document.getElementById('btn-confirm-playlist-add-many')
   };
 
   function cleanupLegacyServiceWorkers() {
@@ -962,7 +1033,7 @@
 
   async function openAdminModal(clearFeedback = true) {
     if (clearFeedback) showAdminFeedback('');
-    await fetchAdminStatus();
+    await Promise.all([fetchAdminStatus(), fetchAuthStatus()]);
     dom.adminModalBackdrop.classList.remove('hidden');
     if (!state.adminStatus.configured) {
       switchAdminModalView('setup');
@@ -1025,12 +1096,289 @@
   }
 
   // ==========================================================================
+  // 2B. ACCOUNT (USERNAME + 6-DIGIT PIN) & LOCAL GUEST STORAGE
+  // ==========================================================================
+  function isAccountLoggedIn() {
+    return Boolean(state.authSessionToken && state.authUser && state.authUser.username);
+  }
+
+  function showAccountFeedback(msg, isSuccess = false, isInfo = false) {
+    if (!dom.accountModalFeedback) return;
+    if (!msg) {
+      dom.accountModalFeedback.classList.add('hidden');
+      dom.accountModalFeedback.textContent = '';
+      return;
+    }
+    dom.accountModalFeedback.textContent = msg;
+    dom.accountModalFeedback.classList.remove('hidden', 'ox-banner-error', 'ox-banner-success', 'ox-banner-info');
+    if (isInfo) dom.accountModalFeedback.classList.add('ox-banner-info');
+    else dom.accountModalFeedback.classList.add(isSuccess ? 'ox-banner-success' : 'ox-banner-error');
+  }
+
+  function getGuestPlaylists() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_GUEST_PL);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          if (!Array.isArray(parsed.Favorit)) parsed.Favorit = [];
+          return parsed;
+        }
+      }
+    } catch (_) {}
+    return { Favorit: [] };
+  }
+
+  function saveGuestPlaylists(map) {
+    try {
+      localStorage.setItem(STORAGE_KEY_GUEST_PL, JSON.stringify(map));
+    } catch (_) {}
+  }
+
+  function getGuestHistory() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_GUEST_HISTORY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  function saveGuestHistory(arr) {
+    try {
+      localStorage.setItem(STORAGE_KEY_GUEST_HISTORY, JSON.stringify(arr));
+    } catch (_) {}
+  }
+
+  function hasGuestDataToMerge() {
+    const gPl = getGuestPlaylists();
+    const hasPl = Object.keys(gPl).some((k) => {
+      if (k !== 'Favorit') return true;
+      return Array.isArray(gPl[k]) && gPl[k].length > 0;
+    });
+    const hasHist = getGuestHistory().length > 0;
+    return hasPl || hasHist;
+  }
+
+  function clearGuestDataAfterMerge() {
+    try {
+      localStorage.removeItem(STORAGE_KEY_GUEST_PL);
+      localStorage.removeItem(STORAGE_KEY_GUEST_HISTORY);
+    } catch (_) {}
+  }
+
+  async function authFetch(url, options = {}) {
+    if (!state.authSessionToken) return null;
+    const headers = Object.assign({}, options.headers || {}, {
+      'X-Session-Token': state.authSessionToken
+    });
+    const resp = await fetch(url, Object.assign({}, options, { headers }));
+    if (resp.status === 401) {
+      clearAccountSessionLocal();
+      showToast('Sesi akun berakhir. Anda kembali ke Mode Guest lokal.', 'info');
+      return null;
+    }
+    return resp;
+  }
+
+  function clearAccountSessionLocal() {
+    state.authSessionToken = '';
+    state.authUser = null;
+    try {
+      localStorage.removeItem(STORAGE_KEY_SESSION_TOKEN);
+    } catch (_) {}
+    state.customPlaylists = getGuestPlaylists();
+    state.playHistory = getGuestHistory();
+    renderAccountUI();
+    renderHomeHistorySection();
+    renderCustomPlaylistsTab();
+    renderHomeBandsSection();
+    refreshLikeButtonState(state.currentTrack);
+  }
+
+  function saveAccountSessionLocal(token, username, usernameDisplay) {
+    state.authSessionToken = token;
+    state.authUser = { username, username_display: usernameDisplay || username };
+    try {
+      localStorage.setItem(STORAGE_KEY_SESSION_TOKEN, token);
+    } catch (_) {}
+    renderAccountUI();
+  }
+
+  function renderAccountUI() {
+    const signedIn = isAccountLoggedIn();
+    if (dom.settingsAccountBadge) {
+      dom.settingsAccountBadge.textContent = signedIn
+        ? `Akun: ${state.authUser.username_display || state.authUser.username}`
+        : 'Guest (Lokal)';
+      dom.settingsAccountBadge.classList.toggle('is-signed-in', signedIn);
+    }
+    if (dom.btnOpenAccountModal) {
+      dom.btnOpenAccountModal.textContent = signedIn ? 'Kelola Akun' : 'Masuk / Daftar Akun';
+    }
+    if (dom.accountViewGuest) {
+      dom.accountViewGuest.classList.toggle('hidden', signedIn);
+    }
+    if (dom.accountViewSignedIn) {
+      dom.accountViewSignedIn.classList.toggle('hidden', !signedIn);
+    }
+    if (dom.accountSignedName && signedIn) {
+      dom.accountSignedName.textContent = state.authUser.username_display || state.authUser.username;
+    }
+    if (dom.btnAccountMergeGuest) {
+      dom.btnAccountMergeGuest.classList.toggle('hidden', !(signedIn && hasGuestDataToMerge()));
+    }
+    syncAdminRegistrationToggleUI();
+  }
+
+  function syncAdminRegistrationToggleUI() {
+    const open = Boolean(state.authRegistrationOpen);
+    if (dom.btnAdminToggleRegistration) {
+      dom.btnAdminToggleRegistration.setAttribute('aria-checked', String(open));
+    }
+    if (dom.adminRegSwitchVisual) {
+      dom.adminRegSwitchVisual.classList.toggle('ox-switch--on', open);
+    }
+    if (dom.adminRegStatusLabel) {
+      dom.adminRegStatusLabel.textContent = open
+        ? 'Terbuka untuk pengguna baru'
+        : 'Terkunci oleh Admin (hanya akun lama yang bisa masuk)';
+    }
+    syncAccountAuthTabUI();
+  }
+
+  function syncAccountAuthTabUI() {
+    const isRegister = state.authModalMode === 'register';
+    if (dom.btnAuthTabLogin) {
+      dom.btnAuthTabLogin.classList.toggle('active', !isRegister);
+      dom.btnAuthTabLogin.setAttribute('aria-selected', String(!isRegister));
+    }
+    if (dom.btnAuthTabRegister) {
+      dom.btnAuthTabRegister.classList.toggle('active', isRegister);
+      dom.btnAuthTabRegister.setAttribute('aria-selected', String(isRegister));
+    }
+    if (dom.btnAccountSubmit) {
+      dom.btnAccountSubmit.textContent = isRegister ? 'Daftar Akun' : 'Masuk Akun';
+      dom.btnAccountSubmit.disabled = isRegister && !state.authRegistrationOpen;
+    }
+    if (dom.accountRegClosedNote) {
+      dom.accountRegClosedNote.classList.toggle('hidden', !(isRegister && !state.authRegistrationOpen));
+    }
+  }
+
+  async function fetchAuthStatus() {
+    try {
+      const resp = await fetch('/api/v1/auth/status');
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (typeof data.registration_open === 'boolean') {
+        state.authRegistrationOpen = data.registration_open;
+      }
+      syncAdminRegistrationToggleUI();
+    } catch (_) {}
+  }
+
+  async function restoreAuthSession() {
+    let saved = '';
+    try {
+      saved = localStorage.getItem(STORAGE_KEY_SESSION_TOKEN) || '';
+    } catch (_) {}
+    if (!saved) {
+      renderAccountUI();
+      return;
+    }
+    state.authSessionToken = saved;
+    try {
+      const resp = await fetch('/api/v1/auth/me', {
+        headers: { 'X-Session-Token': saved }
+      });
+      if (!resp.ok) {
+        clearAccountSessionLocal();
+        return;
+      }
+      const data = await resp.json();
+      if (data && data.authenticated && data.username) {
+        saveAccountSessionLocal(saved, data.username, data.username_display);
+        await Promise.all([loadCustomPlaylists(), loadHistoryFromStorage()]);
+      } else {
+        clearAccountSessionLocal();
+      }
+    } catch (_) {
+      renderAccountUI();
+    }
+  }
+
+  async function openAccountModal(defaultMode = 'login') {
+    state.authModalMode = defaultMode === 'register' ? 'register' : 'login';
+    showAccountFeedback('');
+    await fetchAuthStatus();
+    renderAccountUI();
+    if (dom.accountModalBackdrop) dom.accountModalBackdrop.classList.remove('hidden');
+    if (!isAccountLoggedIn() && dom.accountUsernameInput) {
+      dom.accountUsernameInput.focus();
+    }
+  }
+
+  function closeAccountModal() {
+    if (dom.accountModalBackdrop) dom.accountModalBackdrop.classList.add('hidden');
+    showAccountFeedback('');
+  }
+
+  async function mergeGuestDataIntoAccount() {
+    if (!isAccountLoggedIn()) return;
+    const gPl = getGuestPlaylists();
+    const gHist = getGuestHistory();
+    let mergedCount = 0;
+
+    for (const [plName, tracks] of Object.entries(gPl)) {
+      if (!Array.isArray(tracks) || (plName === 'Favorit' && tracks.length === 0)) continue;
+      if (plName !== 'Favorit') {
+        await authFetch('/api/v1/me/playlists', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: plName })
+        });
+      }
+      if (tracks.length > 0) {
+        const resp = await authFetch(`/api/v1/me/playlists/${encodeURIComponent(plName)}/tracks/batch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tracks })
+        });
+        if (resp && resp.ok) {
+          const data = await resp.json().catch(() => ({}));
+          mergedCount += Number(data.added_count) || 0;
+        }
+      }
+    }
+
+    for (const tr of gHist.slice(0, 30).reverse()) {
+      await authFetch('/api/v1/me/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ track: tr })
+      });
+    }
+
+    clearGuestDataAfterMerge();
+    await Promise.all([loadCustomPlaylists(), loadHistoryFromStorage()]);
+    renderAccountUI();
+    showAccountFeedback(`Data Guest berhasil digabungkan (${mergedCount} lagu ditambahkan ke playlist).`, true);
+    showToast('Data lokal Guest digabungkan ke akun Anda.', 'success');
+  }
+
+  // ==========================================================================
   // 3. NAVIGATION TABS
   // ==========================================================================
   function switchTab(tabName) {
     const allowed = ['beranda', 'eksplorasi', 'playlist', 'room', 'pengaturan'];
     const targetTab = allowed.includes(tabName) ? tabName : 'beranda';
     state.activeTab = targetTab;
+    if (targetTab !== 'beranda' && state.batchSelectMode) {
+      setBatchSelectMode(false);
+    }
 
     document.querySelectorAll('.ox-nav-item, .ox-tabbar-item').forEach((btn) => {
       const isMatch = btn.getAttribute('data-tab') === targetTab;
@@ -1438,6 +1786,9 @@
     state.inRoom = true;
     state.roomId = target;
     state.pendingRoomPlayTrackId = null;
+    try {
+      localStorage.setItem(STORAGE_KEY_ACTIVE_ROOM, target);
+    } catch (_) {}
 
     if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
       connectWebSocket();
@@ -1450,6 +1801,7 @@
         client_timestamp_ms: Date.now()
       });
       sendRapidNtpPings();
+      startPeriodicNtpPings();
     }
 
     loadCustomPlaylists();
@@ -1468,6 +1820,10 @@
     state.roomTrackIndex = 0;
     state.pendingRoomAddTrackIds = [];
     state.pendingRoomPlayTrackId = null;
+    stopPeriodicNtpPings();
+    try {
+      localStorage.removeItem(STORAGE_KEY_ACTIVE_ROOM);
+    } catch (_) {}
     syncEffectivePlaybackModes();
 
     if (state.scheduledPlayTimer) {
@@ -1475,8 +1831,9 @@
       state.scheduledPlayTimer = null;
     }
 
-    // Stop room audio immediately when leaving room
+    // Stop room audio and restore normal speed immediately when leaving room
     try {
+      state.audioEl.playbackRate = 1.0;
       state.audioEl.pause();
     } catch (_) {}
 
@@ -1566,24 +1923,21 @@
   }
 
   function bindAutoExitRoomLifecycle() {
-    window.addEventListener('pagehide', () => {
-      if (state.inRoom) {
-        leaveLiveRoomToSolo(true);
-      }
-    });
-
-    window.addEventListener('beforeunload', () => {
-      if (state.inRoom) {
-        leaveLiveRoomToSolo(true);
-      }
-    });
-
+    // v3.5.2: Never kick users out of Live Room on screen lock, backgrounding, or page lifecycle.
+    // Room exit only happens on explicit "Keluar Room", server_shutdown, room_deleted, or join_denied.
     document.addEventListener('visibilitychange', () => {
-      const isStandalonePwa =
-        window.matchMedia('(display-mode: standalone)').matches ||
-        window.navigator.standalone === true;
-      if (document.visibilityState === 'hidden' && isStandalonePwa && state.inRoom) {
-        leaveLiveRoomToSolo(true);
+      if (document.visibilityState === 'visible' && state.inRoom) {
+        if (!state.ws || state.ws.readyState !== WebSocket.OPEN) {
+          connectWebSocket();
+        } else {
+          sendRapidNtpPings(false);
+        }
+      }
+    });
+
+    window.addEventListener('pageshow', () => {
+      if (state.inRoom && (!state.ws || state.ws.readyState !== WebSocket.OPEN)) {
+        connectWebSocket();
       }
     });
   }
@@ -1724,11 +2078,12 @@
       const roomIdx = state.roomPlaylist.findIndex((t) => t.id === track.id || t.youtube_id === track.youtube_id);
       if (roomIdx !== -1) {
         state.pendingRoomPlayTrackId = null;
+        unlockAudioContextOnGesture();
         sendWsAction({
           action: 'select_track',
           track_index: roomIdx
         });
-        playTrackDirectly(state.roomPlaylist[roomIdx], 0);
+        showToast(`Meminta Room ${state.roomId} memutar "${state.roomPlaylist[roomIdx].title}"...`, 'info', { duration: 1800 });
       } else {
         state.pendingRoomPlayTrackId = track.id;
         sendWsAction({
@@ -1779,15 +2134,25 @@
       trackId: track.id
     };
 
+    const lateSec = rawDelayMs < 0 ? Math.abs(rawDelayMs) / 1000 : 0;
+    const maxDur = track.duration_sec > 0 ? Math.max(0, track.duration_sec - 0.5) : Infinity;
+    const expectedPosNow = Math.min(targetSeek + lateSec, maxDur);
+    if (
+      state.loadedTrackId === track.id &&
+      state.audioEl &&
+      !state.audioEl.paused &&
+      Math.abs((state.audioEl.currentTime || 0) - expectedPosNow) < 1.8
+    ) {
+      updateNowPlayingBar(track, true);
+      return;
+    }
+
     if (rawDelayMs > 0 && rawDelayMs < 3000) {
       state.scheduledPlayTimer = setTimeout(() => {
         playTrackDirectly(track, targetSeek);
       }, rawDelayMs);
     } else {
-      const lateSec = rawDelayMs < 0 ? Math.abs(rawDelayMs) / 1000 : 0;
-      const maxDur = track.duration_sec > 0 ? Math.max(0, track.duration_sec - 0.5) : Infinity;
-      const syncedPos = Math.min(targetSeek + lateSec, maxDur);
-      playTrackDirectly(track, syncedPos);
+      playTrackDirectly(track, expectedPosNow);
     }
   }
 
@@ -1840,7 +2205,12 @@
     }
 
     if ('mediaSession' in navigator) {
-      const artworkSrc = track.thumbnail_url || DEFAULT_ARTWORK_SVG;
+      let artworkSrc = track.thumbnail_url || DEFAULT_ARTWORK_SVG;
+      if (artworkSrc && !artworkSrc.startsWith('data:')) {
+        try {
+          artworkSrc = new URL(artworkSrc, window.location.origin).href;
+        } catch (_) {}
+      }
       const artworkType = track.thumbnail_url ? 'image/jpeg' : 'image/svg+xml';
       navigator.mediaSession.metadata = new MediaMetadata({
         title: track.title || 'Senandung Track',
@@ -1852,6 +2222,7 @@
           { src: artworkSrc, sizes: '512x512', type: artworkType }
         ]
       });
+      updateMediaSessionPosition(true);
     }
   }
 
@@ -1873,7 +2244,56 @@
     });
   }
 
+  function updateMediaSessionPosition(force = false) {
+    if (!('mediaSession' in navigator) || typeof navigator.mediaSession.setPositionState !== 'function') {
+      return;
+    }
+    const now = Date.now();
+    if (!force && now - state.lastMediaPosUpdateMs < 1000) return;
+    const duration = getEffectiveTrackDurationSec(state.currentTrack);
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    const position = Math.min(Math.max(0, state.audioEl.currentTime || 0), duration);
+    const rate = Number.isFinite(state.audioEl.playbackRate) && state.audioEl.playbackRate > 0
+      ? state.audioEl.playbackRate
+      : 1.0;
+    try {
+      navigator.mediaSession.setPositionState({ duration, playbackRate: rate, position });
+      state.lastMediaPosUpdateMs = now;
+    } catch (_) {}
+  }
+
   function bindAudioEvents() {
+    state.audioEl.addEventListener('waiting', () => {
+      if (dom.bufferPercentLabel) dom.bufferPercentLabel.textContent = 'Menyiapkan...';
+    });
+
+    state.audioEl.addEventListener('stalled', () => {
+      if (dom.bufferPercentLabel && state.isPlaying) {
+        dom.bufferPercentLabel.textContent = 'Buffer lambat...';
+      }
+    });
+
+    state.audioEl.addEventListener('canplay', () => {
+      const audio = state.audioEl;
+      if (audio.buffered && audio.buffered.length > 0 && audio.duration > 0) {
+        const pct = Math.min(100, Math.max(0, (audio.buffered.end(audio.buffered.length - 1) / audio.duration) * 100));
+        if (dom.bufferPercentLabel) dom.bufferPercentLabel.textContent = `Buffer ${Math.round(pct)}%`;
+      }
+    });
+
+    state.audioEl.addEventListener('playing', () => {
+      state.isPlaying = true;
+      updateTransportButtonsUI(true);
+      updateMediaSessionPosition(true);
+      const audio = state.audioEl;
+      if (audio.buffered && audio.buffered.length > 0 && audio.duration > 0 && dom.bufferPercentLabel) {
+        const pct = Math.min(100, Math.max(0, (audio.buffered.end(audio.buffered.length - 1) / audio.duration) * 100));
+        dom.bufferPercentLabel.textContent = `Buffer ${Math.round(pct)}%`;
+      }
+    });
+
+    state.audioEl.addEventListener('seeked', () => updateMediaSessionPosition(true));
+
     state.audioEl.addEventListener('progress', () => {
       const audio = state.audioEl;
       if (audio.buffered && audio.buffered.length > 0 && audio.duration > 0) {
@@ -1889,6 +2309,7 @@
       if (effDur > 0) {
         dom.timeDuration.textContent = formatSeconds(effDur);
       }
+      updateMediaSessionPosition(true);
       if (typeof window.__senandungSyncNpModal === 'function') {
         window.__senandungSyncNpModal();
       }
@@ -1906,6 +2327,7 @@
         dom.progressPlayedBar.style.width = `${pct.toFixed(2)}%`;
         dom.progressRail.setAttribute('aria-valuenow', String(Math.round(pct)));
       }
+      updateMediaSessionPosition(false);
     });
 
     state.audioEl.addEventListener('play', () => {
@@ -1914,15 +2336,20 @@
       if (state.inRoom) syncActiveRoomSummaryInList(true);
       if ('mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'playing';
+        updateMediaSessionPosition(true);
       }
     });
 
     state.audioEl.addEventListener('pause', () => {
       state.isPlaying = false;
+      try {
+        if (state.audioEl.playbackRate !== 1.0) state.audioEl.playbackRate = 1.0;
+      } catch (_) {}
       updateTransportButtonsUI(false);
       if (state.inRoom) syncActiveRoomSummaryInList(false);
       if ('mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'paused';
+        updateMediaSessionPosition(true);
       }
     });
 
@@ -2324,35 +2751,49 @@
     });
   }
 
-  function loadHistoryFromStorage() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY_HISTORY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          state.playHistory = parsed;
+  async function loadHistoryFromStorage() {
+    if (isAccountLoggedIn()) {
+      try {
+        const resp = await authFetch('/api/v1/me/history');
+        if (resp && resp.ok) {
+          const data = await resp.json();
+          if (data && Array.isArray(data.history)) {
+            state.playHistory = data.history;
+            renderHomeHistorySection();
+            return;
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+      return;
+    }
+    state.playHistory = getGuestHistory();
+    renderHomeHistorySection();
   }
 
   function recordTrackToHistory(track) {
     if (!track || !track.id) return;
-    state.playHistory = state.playHistory.filter((t) => t.id !== track.id);
-    state.playHistory.unshift({
+    const entry = {
       id: track.id,
       youtube_id: track.youtube_id || track.id,
       title: track.title,
       artist: track.artist,
       duration_sec: track.duration_sec || 0,
       thumbnail_url: track.thumbnail_url || DEFAULT_ARTWORK_SVG
-    });
+    };
+    state.playHistory = state.playHistory.filter((t) => t.id !== track.id);
+    state.playHistory.unshift(entry);
     if (state.playHistory.length > 30) {
       state.playHistory = state.playHistory.slice(0, 30);
     }
-    try {
-      localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(state.playHistory));
-    } catch (_) {}
+    if (isAccountLoggedIn()) {
+      authFetch('/api/v1/me/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ track: entry })
+      }).catch(() => {});
+    } else {
+      saveGuestHistory(state.playHistory);
+    }
     renderHomeHistorySection();
   }
 
@@ -2372,7 +2813,7 @@
       const row = createSongTableRow(track, idx + 1, {
         isActive: isCurrent,
         onPlay: () => handleUserPlayTrack(track, state.playHistory),
-        onAddPlaylist: () => addTrackToActiveCustomPlaylist(track),
+        onAddPlaylist: () => openPlaylistPickerModal([track]),
         onAddRoom: (btnEl) => addTrackToCurrentRoom(track, btnEl)
       });
       dom.homeHistoryCarousel.appendChild(row);
@@ -2426,9 +2867,9 @@
     }
     state.roomPlaylist = state.roomPlaylist.filter((t) => t.id !== track.id);
     state.playHistory = state.playHistory.filter((t) => t.id !== track.id);
-    try {
-      localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(state.playHistory));
-    } catch (_) {}
+    if (!isAccountLoggedIn()) {
+      saveGuestHistory(state.playHistory);
+    }
 
     Object.keys(state.customPlaylists).forEach((name) => {
       state.customPlaylists[name] = (state.customPlaylists[name] || []).filter((t) => t.id !== track.id);
@@ -2469,20 +2910,72 @@
 
     if (filtered.length === 0 && !state.libraryLoading) {
       dom.libraryEmptyState.classList.remove('hidden');
+      syncBatchActionBarUI();
       return;
     }
     dom.libraryEmptyState.classList.add('hidden');
 
     filtered.forEach((track, idx) => {
+      const isSelected = state.batchSelectMode && state.batchSelectedIds.has(track.id);
       const row = createSongTableRow(track, idx + 1, {
         isActive: state.loadedTrackId === track.id,
-        onPlay: () => handleUserPlayTrack(track, filtered),
-        onAddPlaylist: () => addTrackToActiveCustomPlaylist(track),
+        selectable: state.batchSelectMode,
+        selected: isSelected,
+        onToggleSelect: (checked) => {
+          if (checked) state.batchSelectedIds.add(track.id);
+          else state.batchSelectedIds.delete(track.id);
+          row.classList.toggle('is-batch-selected', checked);
+          syncBatchActionBarUI();
+        },
+        onPlay: () => {
+          if (state.batchSelectMode) {
+            const next = !state.batchSelectedIds.has(track.id);
+            if (next) state.batchSelectedIds.add(track.id);
+            else state.batchSelectedIds.delete(track.id);
+            row.classList.toggle('is-batch-selected', next);
+            const cb = row.querySelector('.ox-batch-checkbox');
+            if (cb) cb.checked = next;
+            syncBatchActionBarUI();
+            return;
+          }
+          handleUserPlayTrack(track, filtered);
+        },
+        onAddPlaylist: () => openPlaylistPickerModal([track]),
         onAddRoom: (btnEl) => addTrackToCurrentRoom(track, btnEl),
         onAdminDelete: state.adminUnlocked ? () => deleteTrackPermanently(track) : null
       });
       dom.serverLibraryList.appendChild(row);
     });
+    syncBatchActionBarUI();
+  }
+
+  function setBatchSelectMode(enabled) {
+    state.batchSelectMode = Boolean(enabled);
+    if (!state.batchSelectMode) state.batchSelectedIds.clear();
+    if (dom.btnToggleBatchSelect) {
+      dom.btnToggleBatchSelect.classList.toggle('active', state.batchSelectMode);
+      dom.btnToggleBatchSelect.setAttribute('aria-pressed', String(state.batchSelectMode));
+      dom.btnToggleBatchSelect.textContent = state.batchSelectMode ? 'Selesai Pilih' : 'Pilih Banyak';
+    }
+    syncBatchActionBarUI();
+    renderHomeAllSongsSection();
+  }
+
+  function syncBatchActionBarUI() {
+    if (!dom.batchActionBar) return;
+    dom.batchActionBar.classList.toggle('hidden', !state.batchSelectMode);
+    const count = state.batchSelectedIds.size;
+    if (dom.batchSelectedCount) {
+      dom.batchSelectedCount.textContent = `${count} lagu dipilih`;
+    }
+    if (dom.btnBatchAddToPlaylist) {
+      dom.btnBatchAddToPlaylist.disabled = count === 0;
+    }
+    if (dom.btnBatchSelectAll) {
+      const visible = state.filteredLibraryTracks || [];
+      const allChecked = visible.length > 0 && visible.every((t) => state.batchSelectedIds.has(t.id));
+      dom.btnBatchSelectAll.textContent = allChecked ? 'Hapus Semua' : 'Pilih Semua';
+    }
   }
 
   function openTrackActionSheet(track, opts, triggerEl) {
@@ -2525,10 +3018,8 @@
       });
 
       if (opts.onAddPlaylist) {
-        const activePl = state.activeCustomPlaylistName || 'Favorit';
-        addSheetAction(`Tambah ke Playlist "${activePl}"`, () => {
+        addSheetAction('Masukkan ke Playlist...', () => {
           opts.onAddPlaylist();
-          showToast(`"${track.title}" ditambahkan ke ${activePl}.`, 'success');
         });
       }
 
@@ -2559,8 +3050,24 @@
 
   function createSongTableRow(track, numberLabel, opts) {
     const row = document.createElement('div');
-    row.className = `ox-song-row${opts.isActive ? ' active-playing' : ''}`;
+    row.className = `ox-song-row${opts.isActive ? ' active-playing' : ''}${opts.selected ? ' is-batch-selected' : ''}`;
     row.setAttribute('data-track-id', track.id);
+
+    if (opts.selectable) {
+      const checkWrap = document.createElement('label');
+      checkWrap.className = 'ox-batch-check-wrap';
+      checkWrap.setAttribute('aria-label', `Pilih ${track.title || 'lagu'}`);
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'ox-batch-checkbox';
+      cb.checked = Boolean(opts.selected);
+      cb.addEventListener('change', (ev) => {
+        ev.stopPropagation();
+        if (typeof opts.onToggleSelect === 'function') opts.onToggleSelect(cb.checked);
+      });
+      checkWrap.appendChild(cb);
+      row.appendChild(checkWrap);
+    }
 
     const left = document.createElement('button');
     left.type = 'button';
@@ -2618,10 +3125,6 @@
       btnPl.textContent = '+ Playlist';
       btnPl.addEventListener('click', () => {
         opts.onAddPlaylist();
-        btnPl.textContent = 'Tersimpan';
-        setTimeout(() => {
-          btnPl.textContent = '+ Playlist';
-        }, 1500);
       });
       actions.appendChild(btnPl);
     }
@@ -2731,46 +3234,68 @@
   }
 
   // ==========================================================================
-  // 7. CUSTOM PLAYLISTS TAB (Clean POST + Admin DELETE)
+  // 7. CUSTOM PLAYLISTS TAB (Guest Local Storage & Account Cloud Sync + Batch)
   // ==========================================================================
   async function loadCustomPlaylists() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY_CUSTOM_PL);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
-          state.customPlaylists = parsed;
+    if (isAccountLoggedIn()) {
+      try {
+        const resp = await authFetch('/api/v1/me/playlists');
+        if (resp && resp.ok) {
+          const data = await resp.json();
+          if (data && data.playlists && typeof data.playlists === 'object') {
+            state.customPlaylists = data.playlists;
+          }
         }
+      } catch (_) {}
+      if (!Array.isArray(state.customPlaylists.Favorit)) {
+        state.customPlaylists.Favorit = [];
       }
-    } catch (_) {}
-    if (!Array.isArray(state.customPlaylists.Favorit)) {
-      state.customPlaylists.Favorit = [];
+    } else {
+      state.customPlaylists = getGuestPlaylists();
     }
 
-    try {
-      const resp = await fetch('/api/v1/playlists');
-      if (resp.ok) {
-        const data = await resp.json();
-        if (data && data.playlists && typeof data.playlists === 'object') {
-          state.customPlaylists = data.playlists;
-          if (!Array.isArray(state.customPlaylists.Favorit)) {
-            state.customPlaylists.Favorit = [];
-          }
-          saveCustomPlaylistsLocalCache();
-        }
-      }
-    } catch (_) {}
-
     if (state.currentTrack) refreshLikeButtonState(state.currentTrack);
+    renderHomeBandsSection();
     if (state.activeTab === 'playlist') {
       renderCustomPlaylistsTab();
     }
   }
 
   function saveCustomPlaylistsLocalCache() {
-    try {
-      localStorage.setItem(STORAGE_KEY_CUSTOM_PL, JSON.stringify(state.customPlaylists));
-    } catch (_) {}
+    if (!isAccountLoggedIn()) {
+      saveGuestPlaylists(state.customPlaylists);
+    }
+  }
+
+  async function ensurePlaylistExists(cleanName) {
+    const name = String(cleanName || '').trim();
+    if (!name) return false;
+    if (Array.isArray(state.customPlaylists[name])) return true;
+
+    if (isAccountLoggedIn()) {
+      const resp = await authFetch('/api/v1/me/playlists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name })
+      });
+      if (!resp) return false;
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        showToast(data.error || 'Gagal membuat playlist baru di akun.', 'error');
+        return false;
+      }
+      if (data && data.playlists) {
+        state.customPlaylists = data.playlists;
+      } else {
+        state.customPlaylists[name] = [];
+      }
+    } else {
+      state.customPlaylists[name] = [];
+      saveGuestPlaylists(state.customPlaylists);
+    }
+    renderCustomPlaylistsTab();
+    renderHomeBandsSection();
+    return true;
   }
 
   async function addTrackToPlaylist(track, plName) {
@@ -2780,18 +3305,60 @@
     }
     if (!state.customPlaylists[targetName].some((t) => t.id === track.id)) {
       state.customPlaylists[targetName].push(track);
-      saveCustomPlaylistsLocalCache();
+      if (isAccountLoggedIn()) {
+        try {
+          await authFetch(`/api/v1/me/playlists/${encodeURIComponent(targetName)}/tracks`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(track)
+          });
+        } catch (_) {}
+      } else {
+        saveGuestPlaylists(state.customPlaylists);
+      }
       renderCustomPlaylistsTab();
       renderHomeBandsSection();
-      try {
-        await fetch(`/api/v1/playlists/${encodeURIComponent(targetName)}/tracks`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(track)
-        });
-      } catch (_) {}
     }
     refreshLikeButtonState(state.currentTrack);
+  }
+
+  async function addTracksBatchToPlaylist(plName, tracks) {
+    const targetName = plName || state.activeCustomPlaylistName || 'Favorit';
+    const valid = (Array.isArray(tracks) ? tracks : []).filter((t) => t && t.id);
+    if (!valid.length) return 0;
+
+    if (!Array.isArray(state.customPlaylists[targetName])) {
+      state.customPlaylists[targetName] = [];
+    }
+    const existingIds = new Set(state.customPlaylists[targetName].map((t) => t.id));
+    const toAdd = valid.filter((t) => !existingIds.has(t.id));
+    if (!toAdd.length) return 0;
+
+    state.customPlaylists[targetName].push(...toAdd);
+    if (isAccountLoggedIn()) {
+      try {
+        const resp = await authFetch(`/api/v1/me/playlists/${encodeURIComponent(targetName)}/tracks/batch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            track_ids: toAdd.map((t) => t.id),
+            tracks: toAdd
+          })
+        });
+        if (resp && resp.ok) {
+          const data = await resp.json().catch(() => ({}));
+          if (data && data.playlists) {
+            state.customPlaylists = data.playlists;
+          }
+        }
+      } catch (_) {}
+    } else {
+      saveGuestPlaylists(state.customPlaylists);
+    }
+    renderCustomPlaylistsTab();
+    renderHomeBandsSection();
+    refreshLikeButtonState(state.currentTrack);
+    return toAdd.length;
   }
 
   async function removeTrackFromPlaylist(trackId, plName) {
@@ -2799,15 +3366,18 @@
     state.customPlaylists[targetName] = (state.customPlaylists[targetName] || []).filter(
       (t) => t.id !== trackId
     );
-    saveCustomPlaylistsLocalCache();
+    if (isAccountLoggedIn()) {
+      try {
+        await authFetch(
+          `/api/v1/me/playlists/${encodeURIComponent(targetName)}/tracks/${encodeURIComponent(trackId)}`,
+          { method: 'DELETE' }
+        );
+      } catch (_) {}
+    } else {
+      saveGuestPlaylists(state.customPlaylists);
+    }
     renderCustomPlaylistsTab();
     renderHomeBandsSection();
-    try {
-      await fetch(
-        `/api/v1/playlists/${encodeURIComponent(targetName)}/tracks/${encodeURIComponent(trackId)}`,
-        { method: 'DELETE' }
-      );
-    } catch (_) {}
     refreshLikeButtonState(state.currentTrack);
   }
 
@@ -2846,37 +3416,21 @@
       switchTab('playlist');
       return;
     }
-    try {
-      const resp = await fetch('/api/v1/playlists', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: clean })
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        showToast(data.error || 'Gagal membuat playlist baru di server.', 'error');
-        return;
-      }
-      if (data && data.playlists) {
-        state.customPlaylists = data.playlists;
-      } else {
-        state.customPlaylists[clean] = [];
-      }
-      saveCustomPlaylistsLocalCache();
+    const ok = await ensurePlaylistExists(clean);
+    if (ok) {
       state.activeCustomPlaylistName = clean;
       switchTab('playlist');
-      showToast(`Playlist "${clean}" berhasil dibuat.`, 'success');
-    } catch (_) {
-      showToast('Gagal menghubungi server untuk membuat playlist.', 'error');
+      showToast(
+        isAccountLoggedIn()
+          ? `Playlist "${clean}" tersimpan di akun Anda.`
+          : `Playlist "${clean}" dibuat lokal (Mode Guest).`,
+        'success'
+      );
     }
   }
 
   function updatePlaylistAdminButton() {
     if (!dom.btnDeleteActivePlaylist) return;
-    if (!state.adminUnlocked) {
-      dom.btnDeleteActivePlaylist.classList.add('hidden');
-      return;
-    }
     dom.btnDeleteActivePlaylist.classList.remove('hidden');
     dom.btnDeleteActivePlaylist.textContent =
       state.activeCustomPlaylistName === 'Favorit' ? 'Kosongkan Favorit' : 'Hapus Playlist';
@@ -2888,17 +3442,30 @@
     const msg =
       plName === 'Favorit'
         ? 'Kosongkan seluruh lagu di playlist Favorit?'
-        : `Hapus playlist "${plName}" secara permanen?`;
+        : `Hapus playlist "${plName}"?`;
     if (!window.confirm(msg)) return;
 
-    const resp = await adminFetch(`/api/v1/playlists/${encodeURIComponent(plName)}`, {
-      method: 'DELETE'
-    });
-    if (!resp) return;
-    if (!resp.ok) {
-      const d = await resp.json().catch(() => ({}));
-      showToast(d.error || 'Gagal menghapus playlist.', 'error');
-      return;
+    if (isAccountLoggedIn()) {
+      const resp = await authFetch(`/api/v1/me/playlists/${encodeURIComponent(plName)}`, {
+        method: 'DELETE'
+      });
+      if (!resp) return;
+      if (!resp.ok) {
+        const d = await resp.json().catch(() => ({}));
+        showToast(d.error || 'Gagal menghapus playlist.', 'error');
+        return;
+      }
+      const data = await resp.json().catch(() => ({}));
+      if (data && data.playlists) {
+        state.customPlaylists = data.playlists;
+      }
+    } else {
+      if (plName === 'Favorit') {
+        state.customPlaylists.Favorit = [];
+      } else {
+        delete state.customPlaylists[plName];
+      }
+      saveGuestPlaylists(state.customPlaylists);
     }
 
     if (plName === 'Favorit') {
@@ -2909,10 +3476,173 @@
       state.activeCustomPlaylistName = 'Favorit';
       showToast(`Playlist "${plName}" dihapus.`, 'success');
     }
-    saveCustomPlaylistsLocalCache();
     renderCustomPlaylistsTab();
     renderHomeBandsSection();
     refreshLikeButtonState(state.currentTrack);
+  }
+
+  // --- Modal 10: Playlist Picker (Single & Batch) ---
+  function renderPlaylistPickerList() {
+    if (!dom.playlistPickerList) return;
+    dom.playlistPickerList.innerHTML = '';
+    const names = Object.keys(state.customPlaylists);
+    if (!names.includes('Favorit')) names.unshift('Favorit');
+
+    names.forEach((name) => {
+      const tracks = state.customPlaylists[name] || [];
+      const row = document.createElement('label');
+      row.className = 'ox-check-row';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = state.pickerSelectedNames.has(name);
+      cb.addEventListener('change', () => {
+        if (cb.checked) state.pickerSelectedNames.add(name);
+        else state.pickerSelectedNames.delete(name);
+      });
+
+      const meta = document.createElement('div');
+      meta.className = 'ox-check-meta';
+      const title = document.createElement('span');
+      title.className = 'ox-check-title';
+      title.textContent = name;
+      const sub = document.createElement('span');
+      sub.className = 'ox-check-sub';
+      sub.textContent = `${tracks.length} lagu${isAccountLoggedIn() ? ' · Tersinkron Akun' : ' · Lokal Guest'}`;
+      meta.appendChild(title);
+      meta.appendChild(sub);
+
+      row.appendChild(cb);
+      row.appendChild(meta);
+      dom.playlistPickerList.appendChild(row);
+    });
+  }
+
+  function openPlaylistPickerModal(tracks) {
+    const valid = (Array.isArray(tracks) ? tracks : []).filter((t) => t && t.id);
+    if (!valid.length || !dom.playlistPickerModal) return;
+    state.pickerTargetTracks = valid;
+    state.pickerSelectedNames = new Set([state.activeCustomPlaylistName || 'Favorit']);
+    if (dom.playlistPickerTitle) {
+      dom.playlistPickerTitle.textContent =
+        valid.length === 1 ? 'Masukkan ke Playlist' : `Masukkan ${valid.length} Lagu`;
+    }
+    if (dom.playlistPickerSubtitle) {
+      dom.playlistPickerSubtitle.textContent =
+        valid.length === 1
+          ? `Pilih playlist tujuan untuk "${valid[0].title}"`
+          : 'Centang satu atau lebih playlist tujuan sekaligus';
+    }
+    renderPlaylistPickerList();
+    dom.playlistPickerModal.classList.remove('hidden');
+    if (dom.playlistPickerNewName) dom.playlistPickerNewName.focus();
+  }
+
+  function closePlaylistPickerModal() {
+    if (dom.playlistPickerModal) dom.playlistPickerModal.classList.add('hidden');
+    state.pickerTargetTracks = [];
+    state.pickerSelectedNames.clear();
+  }
+
+  // --- Modal 11: Add Many Songs into Active Playlist ---
+  function syncAddManyConfirmButton() {
+    const n = state.addManySelectedIds.size;
+    if (dom.btnConfirmPlaylistAddMany) {
+      dom.btnConfirmPlaylistAddMany.textContent = `Tambahkan ${n} Lagu`;
+      dom.btnConfirmPlaylistAddMany.disabled = n === 0;
+    }
+    if (dom.btnAddManySelectAll) {
+      const kw = (dom.playlistAddManySearch ? dom.playlistAddManySearch.value : '').trim().toLowerCase();
+      const visible = state.libraryTracks.filter((tr) => {
+        if (!kw) return true;
+        return (tr.title || '').toLowerCase().includes(kw) || (tr.artist || '').toLowerCase().includes(kw);
+      });
+      const plIds = new Set((state.customPlaylists[state.activeCustomPlaylistName] || []).map((t) => t.id));
+      const addable = visible.filter((t) => !plIds.has(t.id));
+      const allChecked = addable.length > 0 && addable.every((t) => state.addManySelectedIds.has(t.id));
+      dom.btnAddManySelectAll.textContent = allChecked ? 'Hapus Semua' : 'Pilih Semua';
+    }
+  }
+
+  function renderPlaylistAddManyList(keyword = '') {
+    if (!dom.playlistAddManyList) return;
+    dom.playlistAddManyList.innerHTML = '';
+    const plName = state.activeCustomPlaylistName || 'Favorit';
+    const existingIds = new Set((state.customPlaylists[plName] || []).map((t) => t.id));
+    const kw = String(keyword || '').trim().toLowerCase();
+    const list = state.libraryTracks.filter((tr) => {
+      if (!kw) return true;
+      return (
+        (tr.title || '').toLowerCase().includes(kw) ||
+        (tr.artist || '').toLowerCase().includes(kw)
+      );
+    });
+
+    if (!list.length) {
+      const empty = document.createElement('p');
+      empty.className = 'ox-muted-sm';
+      empty.textContent = 'Tidak ada lagu yang cocok dengan pencarian.';
+      dom.playlistAddManyList.appendChild(empty);
+      syncAddManyConfirmButton();
+      return;
+    }
+
+    list.forEach((track) => {
+      const alreadyIn = existingIds.has(track.id);
+      const row = document.createElement('label');
+      row.className = 'ox-check-row';
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.disabled = alreadyIn;
+      cb.checked = alreadyIn || state.addManySelectedIds.has(track.id);
+      cb.addEventListener('change', () => {
+        if (alreadyIn) return;
+        if (cb.checked) state.addManySelectedIds.add(track.id);
+        else state.addManySelectedIds.delete(track.id);
+        syncAddManyConfirmButton();
+      });
+
+      const meta = document.createElement('div');
+      meta.className = 'ox-check-meta';
+      const title = document.createElement('span');
+      title.className = 'ox-check-title';
+      title.textContent = track.title || 'Tanpa Judul';
+      const sub = document.createElement('span');
+      sub.className = 'ox-check-sub';
+      sub.textContent = `${extractBandName(track)} · ${formatSeconds(track.duration_sec)}`;
+      meta.appendChild(title);
+      meta.appendChild(sub);
+
+      row.appendChild(cb);
+      row.appendChild(meta);
+
+      if (alreadyIn) {
+        const badge = document.createElement('span');
+        badge.className = 'ox-check-badge';
+        badge.textContent = 'Sudah ada';
+        row.appendChild(badge);
+      }
+
+      dom.playlistAddManyList.appendChild(row);
+    });
+    syncAddManyConfirmButton();
+  }
+
+  function openPlaylistAddManyModal() {
+    if (!dom.playlistAddManyModal) return;
+    state.addManySelectedIds.clear();
+    const plName = state.activeCustomPlaylistName || 'Favorit';
+    if (dom.playlistAddManyTitle) dom.playlistAddManyTitle.textContent = `Tambah Banyak ke "${plName}"`;
+    if (dom.playlistAddManySearch) dom.playlistAddManySearch.value = '';
+    renderPlaylistAddManyList('');
+    dom.playlistAddManyModal.classList.remove('hidden');
+    if (dom.playlistAddManySearch) dom.playlistAddManySearch.focus();
+  }
+
+  function closePlaylistAddManyModal() {
+    if (dom.playlistAddManyModal) dom.playlistAddManyModal.classList.add('hidden');
+    state.addManySelectedIds.clear();
   }
 
   function renderCustomPlaylistsTab() {
@@ -3131,8 +3861,9 @@
           arch: state.arch,
           client_timestamp_ms: Date.now()
         });
+        startPeriodicNtpPings();
       }
-      sendRapidNtpPings();
+      sendRapidNtpPings(true);
       if (typeof renderSettingsTab === 'function') renderSettingsTab();
     });
 
@@ -3144,6 +3875,7 @@
 
     ws.addEventListener('close', () => {
       state.wsConnected = false;
+      stopPeriodicNtpPings();
       dom.wsStatusDot.classList.remove('online');
       if (typeof renderSettingsTab === 'function') renderSettingsTab();
       if (state.reconnectTimer) clearTimeout(state.reconnectTimer);
@@ -3152,13 +3884,29 @@
   }
 
   let ntpSamples = [];
-  function sendRapidNtpPings() {
+  function startPeriodicNtpPings() {
+    stopPeriodicNtpPings();
+    state.periodicNtpTimer = setInterval(() => {
+      if (state.inRoom && state.wsConnected && state.ws && state.ws.readyState === WebSocket.OPEN) {
+        sendWsAction({ action: 'ntp_ping', client_timestamp_ms: Date.now() });
+      }
+    }, 15000);
+  }
+
+  function stopPeriodicNtpPings() {
+    if (state.periodicNtpTimer) {
+      clearInterval(state.periodicNtpTimer);
+      state.periodicNtpTimer = null;
+    }
+  }
+
+  function sendRapidNtpPings(reset = true) {
     // Bug #19: prevent overlapping ping intervals and send first sample immediately
     if (state.ntpPingTimer) {
       clearInterval(state.ntpPingTimer);
       state.ntpPingTimer = null;
     }
-    ntpSamples = [];
+    if (reset) ntpSamples = [];
     if (!state.ws || state.ws.readyState !== WebSocket.OPEN) return;
     sendWsAction({ action: 'ntp_ping', client_timestamp_ms: Date.now() });
     let count = 1;
@@ -3173,7 +3921,7 @@
         client_timestamp_ms: Date.now()
       });
       count++;
-    }, 50);
+    }, 60);
   }
 
   function sendWsAction(payload) {
@@ -3185,16 +3933,22 @@
   function handleServerWsMessage(msg) {
     if (msg.event === 'ntp_pong') {
       const now = Date.now();
-      const rtt = now - msg.client_timestamp_ms;
-      const estimatedServerNow = msg.server_timestamp_ms + Math.round(rtt / 2);
-      const calculatedOffset = estimatedServerNow - now;
-
-      ntpSamples.push(calculatedOffset);
-      const sorted = ntpSamples.slice().sort((a, b) => a - b);
-      const mid = Math.floor(sorted.length / 2);
-      state.ntpOffsetMs = sorted.length % 2 === 1
-        ? sorted[mid]
-        : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+      const rtt = Math.max(0, now - Number(msg.client_timestamp_ms || now));
+      if (rtt <= 2000) {
+        const estimatedServerNow = Number(msg.server_timestamp_ms || now) + Math.round(rtt / 2);
+        const calculatedOffset = estimatedServerNow - now;
+        ntpSamples.push({ offset: calculatedOffset, rtt });
+        ntpSamples.sort((a, b) => a.rtt - b.rtt);
+        if (ntpSamples.length > 8) {
+          ntpSamples = ntpSamples.slice(0, 8);
+        }
+        const best = ntpSamples.slice(0, Math.min(3, ntpSamples.length));
+        const offsets = best.map((s) => s.offset).sort((a, b) => a - b);
+        const mid = Math.floor(offsets.length / 2);
+        state.ntpOffsetMs = offsets.length % 2 === 1
+          ? offsets[mid]
+          : Math.round((offsets[mid - 1] + offsets[mid]) / 2);
+      }
 
       if (state.inRoom) {
         dom.ntpOffsetBadge.textContent = `NTP ${state.ntpOffsetMs >= 0 ? '+' : ''}${state.ntpOffsetMs}ms`;
@@ -3208,8 +3962,12 @@
       case 'room_state_snapshot': {
         state.roomPlaylist = Array.isArray(data.playlist) ? data.playlist : [];
         state.roomTrackIndex = typeof data.current_track_index === 'number' ? data.current_track_index : 0;
-        if (ntpSamples.length === 0 && typeof data.ntp_offset_ms === 'number') {
-          state.ntpOffsetMs = data.ntp_offset_ms;
+        if (ntpSamples.length === 0) {
+          if (typeof data.server_now_ms === 'number' && data.server_now_ms > 0) {
+            state.ntpOffsetMs = data.server_now_ms - Date.now();
+          } else if (typeof data.ntp_offset_ms === 'number') {
+            state.ntpOffsetMs = data.ntp_offset_ms;
+          }
           dom.ntpOffsetBadge.textContent = `NTP ${state.ntpOffsetMs >= 0 ? '+' : ''}${state.ntpOffsetMs}ms`;
         }
         if (typeof data.shuffle_enabled === 'boolean') {
@@ -3861,6 +4619,7 @@
   }
 
   function renderSettingsTab() {
+    if (typeof renderAccountUI === 'function') renderAccountUI();
     const avObj = RETRO_AVATARS[state.avatarIndex] || RETRO_AVATARS[0];
     if (dom.settingsAvatarPreview) dom.settingsAvatarPreview.innerHTML = avObj.svg;
     if (dom.settingsDeviceName) dom.settingsDeviceName.textContent = state.deviceName || 'Perangkat Lokal';
@@ -4107,9 +4866,17 @@
       renderHomeAllSongsSection();
     });
 
-    const clearHistoryAction = () => {
+    const clearHistoryAction = async () => {
       state.playHistory = [];
-      localStorage.removeItem(STORAGE_KEY_HISTORY);
+      if (isAccountLoggedIn()) {
+        try {
+          await authFetch('/api/v1/me/history', { method: 'DELETE' });
+        } catch (_) {}
+      } else {
+        try {
+          localStorage.removeItem(STORAGE_KEY_GUEST_HISTORY);
+        } catch (_) {}
+      }
       renderHomeHistorySection();
       renderSettingsTab();
       showToast('Riwayat pemutaran dibersihkan.', 'info');
@@ -4223,6 +4990,242 @@
     }
     if (dom.btnDeleteActivePlaylist) {
       dom.btnDeleteActivePlaylist.addEventListener('click', deleteActivePlaylistAsAdmin);
+    }
+
+    if (dom.btnToggleBatchSelect) {
+      dom.btnToggleBatchSelect.addEventListener('click', () => {
+        setBatchSelectMode(!state.batchSelectMode);
+      });
+    }
+    if (dom.btnBatchSelectAll) {
+      dom.btnBatchSelectAll.addEventListener('click', () => {
+        const visible = state.filteredLibraryTracks || [];
+        const allChecked = visible.length > 0 && visible.every((t) => state.batchSelectedIds.has(t.id));
+        if (allChecked) state.batchSelectedIds.clear();
+        else visible.forEach((t) => state.batchSelectedIds.add(t.id));
+        renderHomeAllSongsSection();
+      });
+    }
+    if (dom.btnBatchCancel) {
+      dom.btnBatchCancel.addEventListener('click', () => setBatchSelectMode(false));
+    }
+    if (dom.btnBatchAddToPlaylist) {
+      dom.btnBatchAddToPlaylist.addEventListener('click', () => {
+        const chosen = state.libraryTracks.filter((t) => state.batchSelectedIds.has(t.id));
+        if (!chosen.length) return;
+        openPlaylistPickerModal(chosen);
+      });
+    }
+
+    if (dom.btnPlaylistAddMany) {
+      dom.btnPlaylistAddMany.addEventListener('click', openPlaylistAddManyModal);
+    }
+
+    // Account modal bindings
+    if (dom.btnOpenAccountModal) {
+      dom.btnOpenAccountModal.addEventListener('click', () => openAccountModal('login'));
+    }
+    if (dom.btnCloseAccountModal) {
+      dom.btnCloseAccountModal.addEventListener('click', closeAccountModal);
+    }
+    if (dom.btnAccountStayGuest) {
+      dom.btnAccountStayGuest.addEventListener('click', closeAccountModal);
+    }
+    if (dom.accountModalBackdrop) {
+      dom.accountModalBackdrop.addEventListener('click', (ev) => {
+        if (ev.target === dom.accountModalBackdrop) closeAccountModal();
+      });
+    }
+    if (dom.btnAuthTabLogin) {
+      dom.btnAuthTabLogin.addEventListener('click', () => {
+        state.authModalMode = 'login';
+        showAccountFeedback('');
+        syncAccountAuthTabUI();
+      });
+    }
+    if (dom.btnAuthTabRegister) {
+      dom.btnAuthTabRegister.addEventListener('click', () => {
+        state.authModalMode = 'register';
+        showAccountFeedback('');
+        syncAccountAuthTabUI();
+      });
+    }
+    if (dom.accountAuthForm) {
+      dom.accountAuthForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        showAccountFeedback('');
+        const username = (dom.accountUsernameInput.value || '').trim();
+        const pin = (dom.accountPinInput.value || '').trim();
+        if (!/^[a-zA-Z0-9._-]{3,24}$/.test(username)) {
+          showAccountFeedback('Username 3-24 karakter (huruf, angka, titik, garis bawah, strip).', false);
+          return;
+        }
+        if (!/^\d{6}$/.test(pin)) {
+          showAccountFeedback('PIN akun wajib tepat 6 digit angka.', false);
+          return;
+        }
+        const isReg = state.authModalMode === 'register';
+        const url = isReg ? '/api/v1/auth/register' : '/api/v1/auth/login';
+        try {
+          const resp = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, pin })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            showAccountFeedback(data.error || 'Gagal autentikasi akun.', false);
+            return;
+          }
+          dom.accountAuthForm.reset();
+          saveAccountSessionLocal(data.token, data.username, data.username_display);
+          await Promise.all([loadCustomPlaylists(), loadHistoryFromStorage()]);
+          renderAccountUI();
+          if (data.legacy_imported) {
+            showAccountFeedback('Akun dibuat dan playlist lama server otomatis dipindahkan ke akun pertama ini.', true);
+          } else if (hasGuestDataToMerge()) {
+            showAccountFeedback('Berhasil masuk! Data lokal Guest ditemukan. Klik "Gabungkan Data Guest" bila ingin menyatukannya.', false, true);
+          } else {
+            showAccountFeedback(`Berhasil masuk sebagai ${data.username_display || data.username}.`, true);
+          }
+          showToast(
+            isReg ? `Akun ${data.username_display || data.username} aktif.` : `Selamat datang, ${data.username_display || data.username}!`,
+            'success'
+          );
+        } catch (err) {
+          showAccountFeedback(`Kesalahan jaringan: ${err.message}`, false);
+        }
+      });
+    }
+    if (dom.btnAccountMergeGuest) {
+      dom.btnAccountMergeGuest.addEventListener('click', mergeGuestDataIntoAccount);
+    }
+    if (dom.btnAccountLogout) {
+      dom.btnAccountLogout.addEventListener('click', async () => {
+        if (state.authSessionToken) {
+          try {
+            await fetch('/api/v1/auth/logout', {
+              method: 'POST',
+              headers: { 'X-Session-Token': state.authSessionToken }
+            });
+          } catch (_) {}
+        }
+        clearAccountSessionLocal();
+        closeAccountModal();
+        showToast('Keluar dari akun. Anda kembali ke Mode Guest lokal.', 'info');
+      });
+    }
+
+    // Admin registration lock toggle
+    if (dom.btnAdminToggleRegistration) {
+      dom.btnAdminToggleRegistration.addEventListener('click', async () => {
+        const nextOpen = !state.authRegistrationOpen;
+        const resp = await adminFetch('/api/v1/admin/registration', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ registration_open: nextOpen })
+        });
+        if (!resp) return;
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          showAdminFeedback(data.error || 'Gagal mengubah status pendaftaran.', false);
+          return;
+        }
+        state.authRegistrationOpen = Boolean(data.registration_open);
+        syncAdminRegistrationToggleUI();
+        showAdminFeedback(
+          state.authRegistrationOpen
+            ? 'Pendaftaran akun baru dibuka.'
+            : 'Pendaftaran akun baru dikunci oleh Admin.',
+          true
+        );
+      });
+    }
+
+    // Modal 10: Playlist picker
+    if (dom.btnClosePlaylistPicker) dom.btnClosePlaylistPicker.addEventListener('click', closePlaylistPickerModal);
+    if (dom.btnCancelPlaylistPicker) dom.btnCancelPlaylistPicker.addEventListener('click', closePlaylistPickerModal);
+    if (dom.playlistPickerModal) {
+      dom.playlistPickerModal.addEventListener('click', (ev) => {
+        if (ev.target === dom.playlistPickerModal) closePlaylistPickerModal();
+      });
+    }
+    if (dom.playlistPickerNewForm) {
+      dom.playlistPickerNewForm.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const clean = (dom.playlistPickerNewName.value || '').trim();
+        if (!clean) return;
+        const ok = await ensurePlaylistExists(clean);
+        if (ok) {
+          state.pickerSelectedNames.add(clean);
+          dom.playlistPickerNewName.value = '';
+          renderPlaylistPickerList();
+        }
+      });
+    }
+    if (dom.btnConfirmPlaylistPicker) {
+      dom.btnConfirmPlaylistPicker.addEventListener('click', async () => {
+        const targets = Array.from(state.pickerSelectedNames);
+        const tracks = state.pickerTargetTracks.slice();
+        if (!targets.length) {
+          showToast('Pilih minimal satu playlist tujuan.', 'info');
+          return;
+        }
+        let totalAdded = 0;
+        for (const plName of targets) {
+          totalAdded += await addTracksBatchToPlaylist(plName, tracks);
+        }
+        closePlaylistPickerModal();
+        if (state.batchSelectMode) setBatchSelectMode(false);
+        if (totalAdded > 0) {
+          showToast(`${totalAdded} entri lagu ditambahkan ke ${targets.length} playlist.`, 'success');
+        } else {
+          showToast('Semua lagu yang dipilih sudah ada di playlist tersebut.', 'info');
+        }
+      });
+    }
+
+    // Modal 11: Add many tracks into active playlist
+    if (dom.btnClosePlaylistAddMany) dom.btnClosePlaylistAddMany.addEventListener('click', closePlaylistAddManyModal);
+    if (dom.btnCancelPlaylistAddMany) dom.btnCancelPlaylistAddMany.addEventListener('click', closePlaylistAddManyModal);
+    if (dom.playlistAddManyModal) {
+      dom.playlistAddManyModal.addEventListener('click', (ev) => {
+        if (ev.target === dom.playlistAddManyModal) closePlaylistAddManyModal();
+      });
+    }
+    if (dom.playlistAddManySearch) {
+      dom.playlistAddManySearch.addEventListener('input', () => {
+        renderPlaylistAddManyList(dom.playlistAddManySearch.value);
+      });
+    }
+    if (dom.btnAddManySelectAll) {
+      dom.btnAddManySelectAll.addEventListener('click', () => {
+        const plName = state.activeCustomPlaylistName || 'Favorit';
+        const existingIds = new Set((state.customPlaylists[plName] || []).map((t) => t.id));
+        const kw = (dom.playlistAddManySearch ? dom.playlistAddManySearch.value : '').trim().toLowerCase();
+        const addable = state.libraryTracks.filter((tr) => {
+          if (existingIds.has(tr.id)) return false;
+          if (!kw) return true;
+          return (tr.title || '').toLowerCase().includes(kw) || (tr.artist || '').toLowerCase().includes(kw);
+        });
+        const allChecked = addable.length > 0 && addable.every((t) => state.addManySelectedIds.has(t.id));
+        if (allChecked) addable.forEach((t) => state.addManySelectedIds.delete(t.id));
+        else addable.forEach((t) => state.addManySelectedIds.add(t.id));
+        renderPlaylistAddManyList(dom.playlistAddManySearch ? dom.playlistAddManySearch.value : '');
+      });
+    }
+    if (dom.btnConfirmPlaylistAddMany) {
+      dom.btnConfirmPlaylistAddMany.addEventListener('click', async () => {
+        const plName = state.activeCustomPlaylistName || 'Favorit';
+        const tracks = state.libraryTracks.filter((t) => state.addManySelectedIds.has(t.id));
+        const added = await addTracksBatchToPlaylist(plName, tracks);
+        closePlaylistAddManyModal();
+        if (added > 0) {
+          showToast(`${added} lagu berhasil ditambahkan ke "${plName}".`, 'success');
+        } else {
+          showToast('Tidak ada lagu baru untuk ditambahkan.', 'info');
+        }
+      });
     }
 
     dom.btnLikeCurrent.addEventListener('click', (ev) => {
@@ -4752,6 +5755,21 @@
         if (dom.roomAddMusicModal && !dom.roomAddMusicModal.classList.contains('hidden')) {
           dom.roomAddMusicModal.classList.add('hidden');
         }
+        if (dom.accountModalBackdrop && !dom.accountModalBackdrop.classList.contains('hidden')) {
+          closeAccountModal();
+          return;
+        }
+        if (dom.playlistPickerModal && !dom.playlistPickerModal.classList.contains('hidden')) {
+          closePlaylistPickerModal();
+          return;
+        }
+        if (dom.playlistAddManyModal && !dom.playlistAddManyModal.classList.contains('hidden')) {
+          closePlaylistAddManyModal();
+          return;
+        }
+        if (state.batchSelectMode) {
+          setBatchSelectMode(false);
+        }
       }
     });
   }
@@ -4768,21 +5786,35 @@
   // ==========================================================================
   function initBetaEnhancements() {
     setInterval(() => {
-      if (!state.inRoom || !state.audioEl || state.audioEl.paused || !state.roomSyncAnchor) return;
+      const audio = state.audioEl;
+      if (!state.inRoom || !audio || audio.paused || audio.seeking || audio.readyState < 3 || !state.roomSyncAnchor) {
+        return;
+      }
       const anchor = state.roomSyncAnchor;
       if (state.loadedTrackId !== anchor.trackId) return;
       const serverNow = Date.now() + (state.ntpOffsetMs || 0);
       let expectedSec = anchor.seekPositionSec + Math.max(0, (serverNow - anchor.playTimestamp) / 1000);
-      if (Number.isFinite(state.audioEl.duration) && state.audioEl.duration > 0.5) {
-        expectedSec = Math.min(expectedSec, state.audioEl.duration - 0.3);
+      if (Number.isFinite(audio.duration) && audio.duration > 0.5) {
+        expectedSec = Math.min(expectedSec, audio.duration - 0.3);
       }
-      const actualSec = state.audioEl.currentTime || 0;
-      if (Number.isFinite(expectedSec) && Math.abs(actualSec - expectedSec) > 0.4) {
-        try {
-          state.audioEl.currentTime = expectedSec;
-        } catch (_) {}
-      }
-    }, 2000);
+      if (!Number.isFinite(expectedSec)) return;
+      const actualSec = audio.currentTime || 0;
+      const driftSec = expectedSec - actualSec;
+      const absDrift = Math.abs(driftSec);
+
+      try {
+        if (absDrift < 0.15) {
+          if (audio.playbackRate !== 1.0) audio.playbackRate = 1.0;
+        } else if (absDrift <= 1.8) {
+          if ('preservesPitch' in audio) audio.preservesPitch = true;
+          audio.playbackRate = driftSec > 0 ? 1.015 : 0.985;
+        } else if (Date.now() - state.lastHardSeekAtMs > 5000) {
+          audio.playbackRate = 1.0;
+          audio.currentTime = expectedSec;
+          state.lastHardSeekAtMs = Date.now();
+        }
+      } catch (_) {}
+    }, 2500);
 
     const dlBtn = document.getElementById('btn-explore-dl-queue');
     const dlPanel = document.getElementById('explore-dl-queue-panel');
@@ -6380,6 +7412,8 @@
     fetchServerLibrary();
     fetchRoomsList();
     refreshLyricsLibraryStatus();
+    fetchAuthStatus();
+    restoreAuthSession();
     fetchAdminStatus().then(() => {
       restoreAdminSession();
       try {
@@ -6390,7 +7424,16 @@
         }
       } catch (_) {}
     });
-    connectWebSocket();
+    try {
+      const savedRoom = (localStorage.getItem(STORAGE_KEY_ACTIVE_ROOM) || '').trim();
+      if (savedRoom) {
+        enterLiveRoom(savedRoom);
+      } else {
+        connectWebSocket();
+      }
+    } catch (_) {
+      connectWebSocket();
+    }
     setTimeout(() => updateMobileTabbarIndicator(true), 120);
     setTimeout(checkVersionUpdateAndGuide, 350);
   }

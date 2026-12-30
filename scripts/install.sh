@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ==============================================================================
-# SENANDUNG v3.5.1 (Rust) - Native Linux Installer (System & User Mode)
+# SENANDUNG v3.5.2 (Rust) - Native Linux Installer (System & User Mode)
 # Targets: STB / SBC (DietPi, Armbian ARM64/ARMv7) & Server/Desktop Linux (x86_64)
 # ==============================================================================
 
@@ -30,7 +30,7 @@ run_priv() {
 
 print_usage() {
   cat <<'EOF'
-Senandung Native Linux Installer (v3.5.1)
+Senandung Native Linux Installer (v3.5.2)
 
 Penggunaan:
   ./scripts/install.sh [OPSI]
@@ -202,9 +202,13 @@ fi
 # 4. Siapkan binary (compile lokal atau download dari GitHub Releases)
 echo "[3/6] Menyiapkan binary Senandung..."
 TMP_BIN=""
+TMP_UNINSTALL=""
 cleanup_tmp() {
   if [ -n "$TMP_BIN" ] && [ -f "$TMP_BIN" ]; then
     rm -f "$TMP_BIN"
+  fi
+  if [ -n "$TMP_UNINSTALL" ] && [ -f "$TMP_UNINSTALL" ]; then
+    rm -f "$TMP_UNINSTALL"
   fi
 }
 trap cleanup_tmp EXIT
@@ -231,7 +235,7 @@ else
       VERSION=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1 || true)
     fi
     if [ -z "$VERSION" ]; then
-      VERSION="v3.5.1"
+      VERSION="v3.5.2"
     fi
   fi
   RELEASE_URL="https://github.com/${REPO}/releases/download/${VERSION}/${ASSET_NAME}"
@@ -264,13 +268,39 @@ else
 fi
 sleep 0.5
 
+UNINSTALL_DEST="$(dirname "$BIN_DEST")/senandung-uninstall"
+SOURCE_UNINSTALL=""
+if [ -f "scripts/uninstall.sh" ]; then
+  SOURCE_UNINSTALL="scripts/uninstall.sh"
+else
+  TMP_UNINSTALL=$(mktemp /tmp/senandung-uninstall.XXXXXX)
+  UNINSTALL_TAG="${VERSION:-v3.5.2}"
+  if command -v curl >/dev/null 2>&1; then
+    if curl -fsSL --retry 2 -o "$TMP_UNINSTALL" "https://github.com/${REPO}/releases/download/${UNINSTALL_TAG}/uninstall.sh" 2>/dev/null ||        curl -fsSL --retry 2 -o "$TMP_UNINSTALL" "https://raw.githubusercontent.com/${REPO}/main/scripts/uninstall.sh" 2>/dev/null; then
+      SOURCE_UNINSTALL="$TMP_UNINSTALL"
+    fi
+  elif command -v wget >/dev/null 2>&1; then
+    if wget -qO "$TMP_UNINSTALL" "https://github.com/${REPO}/releases/download/${UNINSTALL_TAG}/uninstall.sh" 2>/dev/null ||        wget -qO "$TMP_UNINSTALL" "https://raw.githubusercontent.com/${REPO}/main/scripts/uninstall.sh" 2>/dev/null; then
+      SOURCE_UNINSTALL="$TMP_UNINSTALL"
+    fi
+  fi
+fi
+
 if [ "$USER_MODE" -eq 1 ]; then
   mkdir -p "$(dirname "$BIN_DEST")" "$ENV_DIR" "$DATA_DIR/tracks" "$CACHE_DIR/thumbnails" "$LOG_DIR" "$MUSIC_DIR" "$SYSTEMD_UNIT_DIR"
   cp "$SOURCE_BIN" "$BIN_DEST"
   chmod +x "$BIN_DEST"
+  if [ -n "$SOURCE_UNINSTALL" ]; then
+    cp "$SOURCE_UNINSTALL" "$UNINSTALL_DEST"
+    chmod +x "$UNINSTALL_DEST"
+  fi
 else
   run_priv cp "$SOURCE_BIN" "$BIN_DEST"
   run_priv chmod +x "$BIN_DEST"
+  if [ -n "$SOURCE_UNINSTALL" ]; then
+    run_priv cp "$SOURCE_UNINSTALL" "$UNINSTALL_DEST"
+    run_priv chmod +x "$UNINSTALL_DEST"
+  fi
   if ! id -u senandung >/dev/null 2>&1; then
     echo "  Membuat system user 'senandung'..."
     run_priv useradd --system --no-create-home --shell /usr/sbin/nologin senandung || true
@@ -282,7 +312,7 @@ fi
 
 write_env_template() {
   cat <<EOF
-# Konfigurasi Native Linux Senandung v3.5.1
+# Konfigurasi Native Linux Senandung v3.5.2
 HOST=${HOST}
 PORT=${PORT}
 DATA_DIR=${DATA_DIR}
@@ -347,7 +377,7 @@ EOF
 else
   run_priv tee "$UNIT_FILE" >/dev/null <<EOF
 [Unit]
-Description=Senandung Music Server (Native Linux v3.3.0)
+Description=Senandung Music Server (Native Linux v3.5.2)
 After=network-online.target
 Wants=network-online.target
 
@@ -398,4 +428,5 @@ echo "File Konfigurasi : ${ENV_FILE}"
 echo "Database Sled    : ${DATA_DIR}/state.db"
 echo "Folder Musik     : ${MUSIC_DIR}"
 echo "Cek Diagnostik   : ${BIN_DEST} --check --env-file ${ENV_FILE}"
+echo "Uninstaller      : ${UNINSTALL_DEST}$([ "$USER_MODE" -eq 1 ] && echo ' --user' || echo '')"
 echo "=========================================================="

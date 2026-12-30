@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod auth;
 #[allow(dead_code)]
 pub mod audio_engine;
 pub mod cache;

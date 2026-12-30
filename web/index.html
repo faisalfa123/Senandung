@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#060606" id="meta-theme-color">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Senandung">
   <meta name="description" content="Senandung: Server Musik Self-Hosted dengan Mode Solo dan Live Room Multi-Perangkat">
   <title>Senandung Music</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23ff4e43'/%3E%3Cpath fill='%23160504' d='M14.58 6.1A9.9 9.9 0 1 0 25.9 17.42A8 8 0 0 1 14.58 6.1Z'/%3E%3Ccircle cx='23.5' cy='8.3' r='2' fill='%23160504'/%3E%3C/svg%3E">
@@ -40,7 +44,7 @@
   <noscript>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,600..900&family=Geist:wght@400..800&display=swap">
   </noscript>
-  <link rel="stylesheet" href="/style.css?v=3.5.1">
+  <link rel="stylesheet" href="/style.css?v=3.5.2">
 </head>
 <body>
   <a href="#main-content" class="ox-skip-link">Lewati ke konten utama</a>
@@ -71,7 +75,7 @@
         </span>
         <span class="ox-brand-text">
           <span class="ox-brand-name">Senandung</span>
-          <span class="ox-brand-ver">v3.5.1</span>
+          <span class="ox-brand-ver">v3.5.2</span>
         </span>
       </a>
     </div>
@@ -224,7 +228,7 @@
         </div>
         <div class="ox-side-stat">
           <span class="ox-side-stat-title" id="device-name-display">Memuat perangkat...</span>
-          <span class="ox-side-stat-sub" id="server-version-badge">v3.5.1</span>
+          <span class="ox-side-stat-sub" id="server-version-badge">v3.5.2</span>
         </div>
       </div>
     </aside>
@@ -362,6 +366,9 @@
               <button type="button" id="btn-play-all-filtered" class="ox-primary-btn ox-btn-sm">
                 Putar Semua
               </button>
+              <button type="button" id="btn-toggle-batch-select" class="ox-pill-btn ox-btn-sm" aria-pressed="false">
+                Pilih Banyak
+              </button>
               <button type="button" id="btn-refresh-library" class="ox-pill-btn ox-btn-sm" title="Pindai ulang folder musik">
                 Pindai Folder
               </button>
@@ -485,6 +492,9 @@
               <button type="button" id="btn-play-active-playlist" class="ox-primary-btn ox-btn-sm">
                 Putar Playlist
               </button>
+              <button type="button" id="btn-playlist-add-many" class="ox-pill-btn ox-btn-sm">
+                + Tambah Banyak
+              </button>
               <button type="button" id="btn-create-playlist-main" class="ox-pill-btn ox-btn-sm">
                 Buat Playlist
               </button>
@@ -586,18 +596,26 @@
             </div>
           </div>
 
-          <!-- Device Identity Block -->
+          <!-- Device & Account Identity Block -->
           <div class="ox-settings-identity">
             <div class="ox-settings-id-left">
               <div class="ox-settings-avatar" id="settings-avatar-preview" aria-hidden="true"></div>
               <div class="ox-settings-id-text">
-                <h3 class="ox-settings-id-name" id="settings-device-name">Memuat perangkat...</h3>
+                <div class="ox-settings-id-title-row">
+                  <h3 class="ox-settings-id-name" id="settings-device-name">Memuat perangkat...</h3>
+                  <span class="ox-account-pill" id="settings-account-badge">Guest (Lokal)</span>
+                </div>
                 <p class="ox-settings-id-sub" id="settings-device-sub">Token perangkat lokal</p>
               </div>
             </div>
-            <button type="button" id="btn-settings-edit-profile" class="ox-pill-btn ox-btn-sm">
-              Ubah Profil
-            </button>
+            <div class="ox-settings-id-actions">
+              <button type="button" id="btn-open-account-modal" class="ox-primary-btn ox-btn-sm">
+                Masuk / Daftar Akun
+              </button>
+              <button type="button" id="btn-settings-edit-profile" class="ox-pill-btn ox-btn-sm">
+                Ubah Profil
+              </button>
+            </div>
           </div>
 
           <!-- Connected Devices / Room Status -->
@@ -1039,7 +1057,7 @@
                   <span class="ox-settings-desc">Ringkasan pembaruan dan fitur baru di versi saat ini</span>
                 </span>
                 <span class="ox-settings-end">
-                  <span class="ox-settings-value">v3.5.1</span>
+                  <span class="ox-settings-value">v3.5.2</span>
                   <svg class="ox-settings-chev" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
                 </span>
               </button>
@@ -1093,7 +1111,7 @@
                   <span class="ox-settings-desc" id="settings-server-arch">Mendeteksi arsitektur server...</span>
                 </span>
                 <span class="ox-settings-end">
-                  <span class="ox-settings-value" id="settings-server-version">v3.5.1</span>
+                  <span class="ox-settings-value" id="settings-server-version">v3.5.2</span>
                 </span>
               </div>
             </div>
@@ -1745,6 +1763,26 @@
           </form>
         </div>
 
+        <div class="ox-admin-subbox">
+          <h3 class="ox-sub-heading">Pendaftaran Akun Pengguna</h3>
+          <button
+            type="button"
+            id="btn-admin-toggle-registration"
+            class="ox-settings-row ox-admin-reg-row"
+            role="switch"
+            aria-checked="true"
+            aria-label="Izinkan pendaftaran akun baru"
+          >
+            <span class="ox-settings-text">
+              <span class="ox-settings-label">Izinkan pendaftaran akun baru</span>
+              <span class="ox-settings-desc" id="admin-reg-status-label">Terbuka untuk pengguna baru</span>
+            </span>
+            <span class="ox-settings-end">
+              <span class="ox-switch ox-switch--on" id="admin-reg-switch-visual" aria-hidden="true"></span>
+            </span>
+          </button>
+        </div>
+
         <form id="admin-change-pin-form" class="ox-modal-form ox-admin-subbox">
           <h3 class="ox-sub-heading">Ubah Admin PIN</h3>
           <label for="admin-change-new-pin" class="ox-field-label">Admin PIN Baru (4 hingga 32 karakter)</label>
@@ -1829,8 +1867,8 @@
     <div class="ox-modal-card ox-modal-wide ox-guide-card">
       <div class="ox-modal-header">
         <div class="ox-guide-head-text">
-          <span id="update-guide-badge" class="ox-guide-badge">Pembaruan Minor · v3.5.1</span>
-          <h2 id="update-guide-title" class="ox-modal-title">Selamat datang di Senandung v3.5.1</h2>
+          <span id="update-guide-badge" class="ox-guide-badge">Pembaruan Minor · v3.5.2</span>
+          <h2 id="update-guide-title" class="ox-modal-title">Selamat datang di Senandung v3.5.2</h2>
         </div>
         <button type="button" id="btn-close-update-guide" class="ox-icon-btn" aria-label="Tutup ringkasan pembaruan">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.71 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.29-6.3z"/></svg>
@@ -1863,6 +1901,149 @@
     </div>
   </div>
 
-  <script src="/app.js?v=3.5.1" defer></script>
+  <!-- Floating Batch Selection Bar -->
+  <div id="batch-action-bar" class="ox-batch-bar hidden" role="region" aria-label="Aksi pilihan banyak lagu">
+    <span id="batch-selected-count" class="ox-batch-count">0 lagu dipilih</span>
+    <div class="ox-batch-actions">
+      <button type="button" id="btn-batch-select-all" class="ox-pill-btn ox-btn-sm">Pilih Semua</button>
+      <button type="button" id="btn-batch-add-to-playlist" class="ox-primary-btn ox-btn-sm">Masukkan ke Playlist</button>
+      <button type="button" id="btn-batch-cancel" class="ox-pill-btn ox-btn-sm">Batal</button>
+    </div>
+  </div>
+
+  <!-- Modal 9: Account Login / Register (Username + 6-digit PIN) -->
+  <div id="account-modal-backdrop" class="ox-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
+    <div class="ox-modal-card">
+      <div class="ox-modal-header">
+        <h2 id="account-modal-title" class="ox-modal-title">Akun Senandung</h2>
+        <button type="button" id="btn-close-account-modal" class="ox-icon-btn" aria-label="Tutup jendela akun">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.71 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.29-6.3z"/></svg>
+        </button>
+      </div>
+
+      <div id="account-modal-feedback" class="ox-banner hidden" role="alert"></div>
+
+      <div id="account-view-guest">
+        <p class="ox-modal-desc">
+          Masuk atau daftar akun dengan Username dan PIN 6 digit untuk menyinkronkan playlist dan riwayat lagu antar perangkat. Tanpa akun, data tetap tersimpan lokal di Mode Guest.
+        </p>
+
+        <div class="ox-auth-tabs" role="tablist" aria-label="Pilih mode autentikasi">
+          <button type="button" id="btn-auth-tab-login" class="ox-seg-btn active" role="tab" aria-selected="true">Masuk</button>
+          <button type="button" id="btn-auth-tab-register" class="ox-seg-btn" role="tab" aria-selected="false">Daftar Baru</button>
+        </div>
+
+        <form id="account-auth-form" class="ox-modal-form">
+          <label for="account-username-input" class="ox-field-label">Username (3 sampai 24 karakter)</label>
+          <input
+            type="text"
+            id="account-username-input"
+            class="ox-text-field"
+            minlength="3"
+            maxlength="24"
+            pattern="[A-Za-z0-9._\-]+"
+            autocomplete="username"
+            placeholder="Contoh: faisal_99"
+            required
+          >
+
+          <label for="account-pin-input" class="ox-field-label">PIN Akun (6 digit angka)</label>
+          <input
+            type="password"
+            id="account-pin-input"
+            class="ox-text-field"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            minlength="6"
+            maxlength="6"
+            autocomplete="current-password"
+            placeholder="123456"
+            required
+          >
+
+          <div id="account-reg-closed-note" class="ox-banner ox-banner-info hidden">
+            Pendaftaran akun baru saat ini dikunci oleh Admin. Silakan masuk dengan akun yang sudah terdaftar atau lanjutkan sebagai Guest.
+          </div>
+
+          <div class="ox-modal-actions">
+            <button type="button" id="btn-account-stay-guest" class="ox-pill-btn">Tetap Guest</button>
+            <button type="submit" id="btn-account-submit" class="ox-primary-btn">Masuk Akun</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="account-view-signed-in" class="hidden">
+        <div class="ox-admin-active-card">
+          <strong id="account-signed-name">-</strong>
+          <p class="ox-muted-sm">Playlist dan riwayat pemutaran Anda tersinkron otomatis ke semua perangkat saat Anda masuk dengan akun ini.</p>
+        </div>
+        <div class="ox-modal-actions">
+          <button type="button" id="btn-account-merge-guest" class="ox-pill-btn hidden">Gabungkan Data Guest</button>
+          <button type="button" id="btn-account-logout" class="ox-danger-btn">Keluar Akun</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 10: Playlist Picker (Single & Batch Target) -->
+  <div id="playlist-picker-modal" class="ox-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="playlist-picker-title">
+    <div class="ox-modal-card">
+      <div class="ox-modal-header">
+        <div>
+          <h2 id="playlist-picker-title" class="ox-modal-title">Masukkan ke Playlist</h2>
+          <p id="playlist-picker-subtitle" class="ox-muted-sm">Pilih satu atau lebih playlist tujuan</p>
+        </div>
+        <button type="button" id="btn-close-playlist-picker" class="ox-icon-btn" aria-label="Tutup pemilih playlist">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.71 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.29-6.3z"/></svg>
+        </button>
+      </div>
+
+      <form id="playlist-picker-new-form" class="ox-inline-create-row">
+        <label for="playlist-picker-new-name" class="visually-hidden">Nama playlist baru</label>
+        <input type="text" id="playlist-picker-new-name" class="ox-text-field" maxlength="64" placeholder="Buat playlist baru...">
+        <button type="submit" class="ox-pill-btn ox-btn-sm">Buat</button>
+      </form>
+
+      <div id="playlist-picker-list" class="ox-check-list" aria-label="Daftar playlist tujuan"></div>
+
+      <div class="ox-modal-actions">
+        <button type="button" id="btn-cancel-playlist-picker" class="ox-pill-btn">Batal</button>
+        <button type="button" id="btn-confirm-playlist-picker" class="ox-primary-btn">Simpan ke Playlist</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 11: Add Many Songs into Active Playlist -->
+  <div id="playlist-add-many-modal" class="ox-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="playlist-add-many-title">
+    <div class="ox-modal-card ox-modal-wide">
+      <div class="ox-modal-header">
+        <div>
+          <h2 id="playlist-add-many-title" class="ox-modal-title">Tambah Banyak Lagu</h2>
+          <p id="playlist-add-many-subtitle" class="ox-muted-sm">Centang beberapa lagu sekaligus untuk dimasukkan ke playlist aktif</p>
+        </div>
+        <button type="button" id="btn-close-playlist-add-many" class="ox-icon-btn" aria-label="Tutup tambah banyak lagu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.71 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.29-6.3z"/></svg>
+        </button>
+      </div>
+
+      <div class="ox-inline-create-row">
+        <label for="playlist-add-many-search" class="visually-hidden">Cari lagu untuk ditambahkan</label>
+        <input type="search" id="playlist-add-many-search" class="ox-text-field" placeholder="Saring judul atau artis...">
+        <button type="button" id="btn-add-many-select-all" class="ox-pill-btn ox-btn-sm">Pilih Semua</button>
+      </div>
+
+      <div id="playlist-add-many-list" class="ox-check-list ox-check-list--tall" aria-label="Pilih lagu dari pustaka"></div>
+
+      <div class="ox-modal-actions">
+        <button type="button" id="btn-cancel-playlist-add-many" class="ox-pill-btn">Batal</button>
+        <button type="button" id="btn-confirm-playlist-add-many" class="ox-primary-btn">Tambahkan 0 Lagu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dedicated DOM Audio Element for reliable iOS/Safari background & lock-screen playback -->
+  <audio id="senandung-audio" preload="auto" playsinline webkit-playsinline></audio>
+
+  <script src="/app.js?v=3.5.2" defer></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
-# Senandung v3.5.1 (Lyrics, Resilient Download & Native Linux Edition)
+# Senandung v3.5.2 (Stability, Sync, Batch Playlist & Account Edition)
 
 > Ultra-Lightweight Self-Hosted Music Server & PWA with Multi-Device Audio Sync
 
-Senandung **v3.5.1** adalah server musik self-hosted berarsitektur **Rust (Axum + Sled)** yang berjalan langsung (*native*) di Linux tanpa container maupun orkestrator eksternal, cocok untuk STB/SBC ARM (`HG680P`, `Odroid`, `Raspberry Pi`), server Debian/Ubuntu, maupun desktop Linux (`x86_64`).
+Senandung **v3.5.2** adalah server musik self-hosted berarsitektur **Rust (Axum + Sled)** yang berjalan langsung (*native*) di Linux tanpa container maupun orkestrator eksternal, cocok untuk STB/SBC ARM (`HG680P`, `Odroid`, `Raspberry Pi`), server Debian/Ubuntu, maupun desktop Linux (`x86_64`). Riwayat lengkap perubahan tersedia di [CHANGELOG.md](./CHANGELOG.md).
 
 ---
 
@@ -11,9 +11,9 @@ Senandung **v3.5.1** adalah server musik self-hosted berarsitektur **Rust (Axum 
 1. **Native Linux Mandiri (System Service & User Mode)**:
    - Dapat dipasang sebagai systemd system service (`/etc/systemd/system/senandung.service` + `/etc/senandung/senandung.env`) maupun non-root user mode (`--user` + direktori XDG `~/.local/share/senandung` & `~/Music/senandung`).
    - Binary release tunggal ringan (`< 15 MB`) dengan aset UI ter-embed di dalam binary (`rust-embed`).
-2. **Mode Solo & Live Room Multi-Device Audio Sync**:
-   - Mode **Solo** berjalan mandiri tanpa terhubung ke siaran Room lain.
-   - Mode **Live Room** menggunakan multi-sample median NTP offset, jitter buffer `100ms`, penjadwalan HTML5 Audio, koreksi drift otomatis, serta aksi `add_track`, `next_track`, dan `prev_track` terotorisasi server.
+2. **Mode Solo, Batch Playlist & Live Room Multi-Device Audio Sync**:
+   - Mode **Solo** berjalan mandiri dengan 3 alur tambah playlist massal (`+ Playlist` pemilih multi-target, `Pilih Banyak` di Beranda, dan `+ Tambah Banyak` dengan pencarian di tab Playlist).
+   - Mode **Live Room** tahan kunci layar (tersimpan di `localStorage` dan otomatis tersambung ulang), memakai jitter buffer `350ms`, filter SNTP RTT terendah (median 3 dari 8 sampel terbaik + re-ping tiap 15 detik), `server_now_ms`, deduplikasi perangkat, serta koreksi tempo halus `playbackRate` (`0.985` sampai `1.015`).
 3. **YouTube Explorer & Resilient Downloader (4 Opsi x 3 Percobaan)**:
    - Pencarian cepat via YouTube Innertube API dengan fallback `yt-dlp`, plus worker unduhan paralel terbatas (`Semaphore(2)` + `nice -n 19` + `ionice -c 3`) dan deduplikasi atomik agar lagu yang sama tidak diunduh dua kali.
    - Mendukung **4 strategi fallback x 3 percobaan** dengan deteksi otomatis JS runtime (`deno`/`node`/`qjs`/`bun`), `--cookies` (`SENANDUNG_COOKIES_FILE`), dan progres langsung `"Opsi X/4 · Percobaan Y/3"`.
@@ -21,14 +21,15 @@ Senandung **v3.5.1** adalah server musik self-hosted berarsitektur **Rust (Axum 
 4. **Lirik Sinkron 9 Sumber, Romanisasi & Terjemahan**:
    - Proxy lirik Rust (`GET /api/v1/lyrics`, `POST /api/v1/lyrics/translate`) dengan cache Sled dan dukungan LRC, Enhanced LRC (kata), serta TTML (suku kata).
    - 9 sumber yang dapat diatur urutan prioritasnya: `Lokal (.lrc)`, `Better Lyrics`, `Unison`, `BiniLyrics`, `LRCLib`, `NetEase Cloud Music`, `KuGou (Legato)`, `QQ Music (Portato)`, dan `YouTube Music`.
-5. **Admin PIN & Pertanyaan Keamanan (Lupa PIN)**:
-   - Pemakaian harian (putar lagu, unduh dari YouTube, gabung Room, kelola isi playlist, pindai ulang folder) **bebas tanpa PIN**.
-   - **Admin PIN** (salted SHA-256) hanya melindungi aksi administratif: membuat & menghapus Live Room, menghapus lagu secara permanen dari disk & DB, menghapus playlist kustom, migrasi playlist, serta mengubah Admin PIN.
-   - Mendukung setup pertanyaan keamanan untuk reset PIN via web UI (`Lupa Admin PIN?`), serta flag darurat `--reset-admin` melalui terminal Linux.
-6. **3-Tier Caching & Perlindungan SD Card**:
-   - Asset statis dari RAM (`ETag`), cache HTTP & Service Worker PWA (`v3.5.1`), LRU disk cache thumbnail terikat (`SENANDUNG_THUMB_CACHE_MB`), streaming audio chunk **8 KB** dengan HTTP Range penuh (`206` & `416`, tanpa kompresi CPU), dan database `sled` dengan flush berkala 5 detik.
+5. **Sistem Akun (Username + PIN 6 Digit), Mode Guest Lokal & Admin PIN**:
+   - **Mode Guest** aktif secara default dan hanya menyimpan playlist serta riwayat lagu di penyimpanan browser lokal (tidak menyentuh playlist server).
+   - **Akun** (`Username + PIN 6 digit`, salted SHA-256) menyinkronkan playlist dan riwayat lintas perangkat lewat `/api/v1/me/*`, serta mengimpor playlist lama server secara otomatis pada akun pertama yang dibuat.
+   - **Admin PIN** melindungi pembuatan/penghapusan Live Room, penghapusan lagu permanen (termasuk pembersihan dari data akun), kunci/buka pendaftaran akun baru (`/api/v1/admin/registration`), migrasi playlist, dan perubahan PIN (lengkap dengan pertanyaan keamanan & `--reset-admin`).
+6. **3-Tier Caching, Streaming 64 KB & Audio Layar Mati iPhone**:
+   - Asset statis dari RAM (`ETag`), LRU disk cache thumbnail terikat (`SENANDUNG_THUMB_CACHE_MB`), streaming audio chunk **64 KB** dengan HTTP Range penuh (`206` & `416`, tanpa kompresi CPU) dan `Cache-Control: private, max-age=3600`, serta database `sled` dengan flush berkala 5 detik.
+   - Memakai elemen DOM `<audio id="senandung-audio" playsinline webkit-playsinline>`, meta tag PWA iOS, URL sampul absolut, dan pembaruan posisi `MediaSession`.
 7. **Antarmuka PWA Onyx (Gelap & Terang, 4 Mode + Auto-Tablet Lanskap)**:
-   - Navigasi 5 tab (**Beranda**, **Eksplorasi**, **Playlist**, **Room**, **Pengaturan**), tombol Lirik di Player Bar, animasi sentuh & latar warna ambient dinamis, popup *Apa yang Baru* + *Hybrid Smart Tour* otomatis, serta 4 pilihan mode (**Otomatis**, **Desktop**, **Tablet**, **Ponsel** dengan Auto-Tablet saat ponsel diputar mendatar).
+   - Navigasi 5 tab (**Beranda**, **Eksplorasi**, **Playlist**, **Room**, **Pengaturan**), ukuran kartu album seragam (`180px` desktop / `154px` ponsel), tombol Lirik di Player Bar, animasi sentuh & latar warna ambient dinamis, popup *Apa yang Baru* + *Hybrid Smart Tour* otomatis, serta 4 pilihan mode (**Otomatis**, **Desktop**, **Tablet**, **Ponsel** dengan Auto-Tablet saat ponsel diputar mendatar).
 
 ---
 
@@ -67,27 +68,32 @@ Installer akan mendeteksi arsitektur (`x86_64`, `aarch64`/`arm64`, `armv7l`), me
 ```
 Memasang binary ke `~/.local/bin/senandung`, konfigurasi ke `~/.config/senandung/config.env`, dan service ke `~/.config/systemd/user/senandung.service`.
 
-### 3. Uninstall
+### 3. Uninstall (Per Versi mulai v3.5.2)
 
-**One-Liner (Tanpa Clone Repo):**
+Sejak `v3.5.2`, `scripts/install.sh` ikut memasang perintah `senandung-uninstall` dan setiap rilis GitHub menyertakan aset `uninstall.sh` serta `uninstall-senandung-v<X.Y.Z>.sh` (rilis lama di bawah `v3.5.2` tetap dibiarkan apa adanya).
+
+**Menggunakan Wrapper Lokal:**
 ```bash
-# System Service (menggunakan curl):
-bash <(curl -fsSL https://raw.githubusercontent.com/faisalfa123/Senandung/main/scripts/uninstall.sh)
+senandung-uninstall --version      # Cek versi skrip uninstaller
+senandung-uninstall                # Hapus binary & systemd unit System Mode (data tetap aman)
+senandung-uninstall --user         # Hapus instalasi non-root User Mode
+```
 
-# System Service (menggunakan wget):
-wget -qO /tmp/senandung-uninstall.sh https://raw.githubusercontent.com/faisalfa123/Senandung/main/scripts/uninstall.sh && bash /tmp/senandung-uninstall.sh && rm -f /tmp/senandung-uninstall.sh
+**Mengunduh Uninstaller Sesuai Versi dari GitHub Releases:**
+```bash
+# System Service (contoh v3.5.2):
+bash <(curl -fsSL https://github.com/faisalfa123/Senandung/releases/download/v3.5.2/uninstall-senandung-v3.5.2.sh)
 
 # Non-Root User Mode:
-bash <(curl -fsSL https://raw.githubusercontent.com/faisalfa123/Senandung/main/scripts/uninstall.sh) --user
+bash <(curl -fsSL https://github.com/faisalfa123/Senandung/releases/download/v3.5.2/uninstall-senandung-v3.5.2.sh) --user
 ```
-> **Catatan:** Gunakan `bash <(curl ...)` (bukan `curl ... | bash`) agar `sudo` tetap dapat meminta password secara interaktif saat menghapus System Service.
 
-**Dari Repo Lokal:**
+**One-Liner dari Branch Utama / Repo Lokal:**
 ```bash
-bash scripts/uninstall.sh          # Hapus binary & systemd unit (data tetap aman)
-bash scripts/uninstall.sh --user   # Hapus instalasi user mode
+bash <(curl -fsSL https://raw.githubusercontent.com/faisalfa123/Senandung/main/scripts/uninstall.sh)
+bash scripts/uninstall.sh --user
 ```
-Tambahkan `--purge` untuk ikut menghapus database `state.db`, cache, log, dan file `.env` (koleksi musik Anda tetap tidak disentuh).
+> **Catatan:** Gunakan `bash <(curl ...)` (bukan `curl ... | bash`) agar `sudo` tetap dapat meminta password secara interaktif saat menghapus System Service. Tambahkan `--purge` untuk ikut menghapus database `state.db`, cache, log, dan file `.env` (koleksi musik Anda tetap tidak disentuh).
 
 ---
 
@@ -134,7 +140,7 @@ Urutan prioritas konfigurasi: **CLI Flags > OS Environment Variables > File `.en
 
 ---
 
-## REST API Endpoints (v3.5.1)
+## REST API Endpoints (v3.5.2)
 
 | Endpoint | Method | Auth | Deskripsi |
 | :--- | :--- | :--- | :--- |
@@ -142,7 +148,7 @@ Urutan prioritas konfigurasi: **CLI Flags > OS Environment Variables > File `.en
 | `/api/v1/search?q={query}` | `GET` | Publik | Cari lagu via Innertube / `yt-dlp` |
 | `/api/v1/tracks` | `GET` | Publik | Pindai & daftar semua lagu lokal |
 | `/api/v1/tracks/{id}` | `DELETE` | `X-Admin-Pin` | Hapus lagu secara permanen dari disk, DB, Room, & Playlist |
-| `/api/v1/stream/{track_id}` | `GET` | Publik | Stream audio 8KB dengan HTTP Range (`206` / `416`) |
+| `/api/v1/stream/{track_id}` | `GET` | Publik | Stream audio 64KB dengan HTTP Range (`206` / `416`) & `Cache-Control: private, max-age=3600` |
 | `/api/v1/thumbnail/{id}` | `GET` | Publik | Ambil thumbnail lagu dari LRU disk cache (fallback SVG `no-store`) |
 | `/api/v1/lyrics` | `GET` | Publik | Resolusi lirik sinkron 9 sumber (`.lrc` lokal valid -> YouTube Music #1 online, dll.) |
 | `/api/v1/lyrics/status` | `GET` | Publik | Ringkasan kelengkapan lirik pustaka (`has_lyrics`, `pending`, `no_lyrics`) |
@@ -164,6 +170,18 @@ Urutan prioritas konfigurasi: **CLI Flags > OS Environment Variables > File `.en
 | `/api/v1/admin/recovery-setup` | `POST` | `X-Admin-Pin` | Atur pertanyaan keamanan jika sebelumnya di-seed via env |
 | `/api/v1/admin/change-pin` | `POST` | `X-Admin-Pin` | Ubah Admin PIN |
 | `/api/v1/admin/reset-pin` | `POST` | Pertanyaan Keamanan | Reset Admin PIN lewat jawaban pertanyaan keamanan (rate-limited) |
+| `/api/v1/admin/registration` | `POST` | `X-Admin-Pin` | Kunci atau buka pendaftaran akun pengguna baru |
+| `/api/v1/auth/status` | `GET` | Publik | Status keterbukaan pendaftaran akun & jumlah akun |
+| `/api/v1/auth/register` | `POST` | Publik (jika dibuka) | Daftar akun (`Username` + PIN 6 digit); akun pertama mengimpor playlist lama |
+| `/api/v1/auth/login` | `POST` | Publik | Masuk akun (rate-limited) & dapatkan token sesi |
+| `/api/v1/auth/logout` | `POST` | `X-Session-Token` | Hapus sesi akun aktif |
+| `/api/v1/auth/me` | `GET` | `X-Session-Token` | Informasi akun yang sedang masuk |
+| `/api/v1/me/playlists` | `GET` / `POST` | `X-Session-Token` | Daftar atau buat playlist pribadi milik akun |
+| `/api/v1/me/playlists/{name}/tracks` | `POST` | `X-Session-Token` | Tambah 1 lagu ke playlist akun |
+| `/api/v1/me/playlists/{name}/tracks/batch` | `POST` | `X-Session-Token` | Tambah banyak lagu sekaligus ke playlist akun |
+| `/api/v1/me/playlists/{name}/tracks/{id}` | `DELETE` | `X-Session-Token` | Hapus 1 lagu dari playlist akun |
+| `/api/v1/me/playlists/{name}` | `DELETE` | `X-Session-Token` | Hapus playlist akun (atau kosongkan `Favorit`) |
+| `/api/v1/me/history` | `GET` / `POST` / `DELETE` | `X-Session-Token` | Ambil, tambah, atau bersihkan riwayat putar akun |
 
 ---
 
@@ -171,37 +189,39 @@ Urutan prioritas konfigurasi: **CLI Flags > OS Environment Variables > File `.en
 
 ```text
 Senandung/
-├── .github/workflows/build.yml   # CI/CD build & release multi-arch Linux (x86_64, arm64, armv7l)
-├── Cargo.toml                    # Konfigurasi crate Rust (v3.5.1, sha2, sled, axum)
+├── .github/workflows/build.yml   # CI/CD build & release multi-arch + aset uninstall per versi
+├── Cargo.toml                    # Konfigurasi crate Rust (v3.5.2, sha2, sled, axum)
+├── CHANGELOG.md                  # Catatan perubahan per versi (Keep a Changelog)
 ├── scripts/
-│   ├── install.sh                # Installer Native Linux (systemd system & --user non-root)
-│   └── uninstall.sh              # Uninstaller systemd unit & opsi --purge
+│   ├── install.sh                # Installer Native Linux (system, --user & senandung-uninstall)
+│   └── uninstall.sh              # Uninstaller systemd unit (--user, --purge & --version)
 ├── src/
 │   ├── main.rs                   # Entry point CLI, startup scan, & bind server HTTP/WS
 │   ├── lib.rs                    # Ekspor modul library untuk integration tests
 │   ├── core/
 │   │   ├── admin.rs              # Admin PIN (salted SHA-256), 5 pertanyaan keamanan, & rate limiter
+│   │   ├── auth.rs               # Akun pengguna (Username + PIN 6 digit), sesi & AuthSettings
 │   │   ├── audio_engine.rs       # [DORMANT] Fitur opsional local-audio (symphonia/cpal)
 │   │   ├── cache.rs              # Non-blocking LRU disk cache thumbnail
-│   │   ├── db.rs                 # Sled embedded DB (tracks, rooms, playlists, admin_v3, lyrics_cache_v3)
-│   │   ├── state.rs              # AppState, RoomState, & broadcast sinkronisasi
-│   │   └── sync.rs               # Kalkulasi median NTP offset & jitter buffer 100ms
+│   │   ├── db.rs                 # Sled embedded DB (tracks/rooms/playlists/admin + auth/me trees)
+│   │   ├── state.rs              # AppState (auth_limiter), RoomState (server_now_ms) & broadcast
+│   │   └── sync.rs               # Jitter buffer 350ms, RTT SNTP helper & median filter
 │   ├── logging/mod.rs            # Tracing logger + rotasi maks 2MB + fallback stderr
 │   ├── server/
 │   │   ├── mod.rs                # Router Axum, CORS, & pemisahan CompressionLayer dari stream
-│   │   ├── api.rs                # REST API (Admin, Room, Playlist, Track, Lyrics, Stream Range 206/416)
+│   │   ├── api.rs                # REST API (Auth, Me Sync, Admin, Room, Lyrics, Stream 64KB Range)
 │   │   ├── lyrics.rs             # Proxy lirik 9 sumber, parser LRC/TTML, romanisasi & terjemahan
 │   │   ├── downloader.rs         # Worker unduhan paralel (4 opsi x 3 percobaan, yt-dlp + ffmpeg)
 │   │   ├── static_cache.rs       # Serve aset UI dari RAM (rust-embed + ETag)
-│   │   └── ws.rs                 # WebSocket Live Room sync & isolasi Mode Solo
+│   │   └── ws.rs                 # WebSocket Live Room sync, server_now_ms & deduplikasi perangkat
 │   └── utils/system.rs           # Parser .env, XDG/Linux defaults, --check, & storage scanner
 ├── tests/
-│   ├── admin_and_api_test.rs     # Uji integrasi Admin PIN, CRUD, WS isolasi, & real-TCP HTTP
-│   └── streaming_test.rs         # Uji HTTP Range 206/416 tanpa kompresi
+│   ├── admin_and_api_test.rs     # Uji integrasi Auth/Guest/Admin PIN, CRUD, WS & Lyrics
+│   └── streaming_test.rs         # Uji HTTP Range 206/416, Cache-Control & tanpa kompresi
 └── web/
-    ├── index.html                # Antarmuka PWA Onyx (5 Tab, Modal Admin/Room/NowPlaying, Sheet)
-    ├── app.js                    # HTML5 Audio Engine, Tema Dark/Light, Solo/Room Sync, & Admin
-    ├── style.css                 # Styling Onyx Dark/Light & responsif 3-state (Desktop/Tablet/Mobile)
+    ├── index.html                # Antarmuka PWA Onyx (iOS meta, DOM audio, Batch & Modals 9-11)
+    ├── app.js                    # Audio/MediaSession iOS, Room persisten, SNTP RTT, Akun & Batch
+    ├── style.css                 # Styling Onyx Dark/Light, kartu album seragam & responsif 3-state
     └── sw.js                     # Pembersih Service Worker & cache lama saat upgrade
 ```
 
@@ -220,14 +240,14 @@ flowchart TD
 
     E --> F["Klien Browser / PWA (web/)"]
     F -->|"GET / & Aset Statis"| G["RAM Embed (rust-embed + ETag)"]
-    F -->|"GET /api/v1/stream/:id"| H["Stream Audio 8KB (HTTP Range 206/416, Tanpa Kompresi)"]
+    F -->|"GET /api/v1/stream/:id"| H["Stream Audio 64KB (Range 206/416 + Cache-Control privat)"]
     F -->|"POST /api/v1/download"| I["Download Worker (Semaphore 2, yt-dlp + ffmpeg, nice/ionice)"]
     I --> J["Simpan ke Musik Utama / Fallback & Update DB"]
 
-    F -->|"Mode Solo (Default)"| K["Antrean Lokal Browser + HTML5 Audio"]
-    F -->|"Gabung Live Room (/ws)"| L["Sinkronisasi Multi-Device (NTP Offset + Jitter 100ms)"]
+    F -->|"Mode Solo (Default: Guest Lokal / Akun Sync)"| K["DOM Audio + Batch Playlist + /api/v1/me/* (jika Akun)"]
+    F -->|"Gabung Live Room (/ws)"| L["Room Persisten (SNTP RTT + Jitter 350ms + playbackRate)"]
 
-    F -->|"Aksi Terproteksi<br/>(Buat/Hapus Room, Hapus Lagu/Playlist, Ubah PIN)"| M["Validasi Header X-Admin-Pin + Rate Limiter (5x/60s)"]
+    F -->|"Aksi Terproteksi<br/>(Buat/Hapus Room, Hapus Lagu, Kunci Daftar, Ubah PIN)"| M["Validasi Header X-Admin-Pin + Rate Limiter (5x/60s)"]
     M -->|"Valid"| N["Eksekusi Perubahan ke State & Sled DB"]
     M -->|"Salah / Terkunci"| O["Tolak (401/403/429) atau Reset via Pertanyaan Keamanan"]
 ```

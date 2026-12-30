@@ -79,6 +79,7 @@ async fn main() -> Result<()> {
         global_tx: global_tx.clone(),
         thumbnail_cache,
         admin_limiter: Arc::new(Mutex::new(AdminRateLimiter::new())),
+        auth_limiter: Arc::new(Mutex::new(AdminRateLimiter::new())),
         playlist_lock: Arc::new(Mutex::new(())),
         pending_download_rooms: Arc::new(Mutex::new(HashMap::new())),
     };

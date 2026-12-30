@@ -1,4 +1,22 @@
-# Release Notes - Senandung v3.5.1 (Bugfix & Lyrics Experience Edition)
+# Release Notes - Senandung v3.5.2 (Stability, Sync, Batch Playlist & Account Edition)
+
+**Tanggal Rilis:** 30 Desember 2026
+**Status:** Native Linux Patch / Bugfix Release (`v3.5.2`)
+
+## Ringkasan Perubahan (v3.5.2)
+
+- **Audio Layar Mati iPhone (iOS PWA):** Menggunakan elemen `<audio id="senandung-audio" preload="auto" playsinline webkit-playsinline>` langsung di DOM, menambahkan meta tag `apple-mobile-web-app-*`, mengonversi URL artwork Media Session ke absolut, dan memperbarui `navigator.mediaSession.setPositionState()` secara berkala.
+- **Live Room Tahan Kunci Layar:** Menghapus auto-exit `leaveLiveRoomToSolo(true)` dari event `pagehide`, `beforeunload`, dan `visibilitychange`. Room aktif disimpan di `localStorage` (`senandung_active_room_v1`) dan otomatis menyambung ulang saat WebSocket pulih atau perangkat bangun.
+- **Tambah Playlist Massal di Mode Solo:** Menambahkan 3 alur cepat: dialog pemilih multi-playlist (`+ Playlist` + buat playlist baru), mode `Pilih Banyak` dengan checkbox dan bilah aksi mengambang di Beranda, serta tombol `+ Tambah Banyak` dengan pencarian langsung di tab Playlist.
+- **Streaming Anti Patah-Patah:** Menaikkan `STREAM_CHUNK_SIZE` dari 8 KB ke 64 KB + header `Cache-Control: private, max-age=3600`, meniadakan pemutaran lokal prematur saat memilih lagu di Room, menambah listener `waiting`/`stalled`/`canplay`/`playing`, dan mengganti hard-seek 0.4 detik menjadi koreksi tempo halus `playbackRate` (`0.985` sampai `1.015`).
+- **Sinkronisasi Multi-Perangkat Presisi:** Menaikkan `JITTER_BUFFER_MS` menjadi 350 ms, menambahkan filter SNTP RTT terendah (median 3 dari 8 sampel terbaik) + re-ping tiap 15 detik, menyertakan `server_now_ms` di snapshot Room, deduplikasi perangkat (`client_id` & `device_name`), dan melewati reload/seek saat selisih `< 1.8` detik.
+- **Ukuran Kartu Album Seragam:** Mengunci `.ox-shelf-card` di `180px` desktop dan `154px` ponsel (`min-width: 0; overflow: hidden;`) beserta `min-width: 0; width: 100%` pada `.ox-shelf-cover`, `.ox-shelf-sub`, dan `.ox-poster-card` agar nama channel panjang terpotong rapi dengan elipsis.
+- **Sistem Akun (Username + PIN 6 Digit) & Mode Guest Lokal:** Menambahkan `src/core/auth.rs`, 5 tree Sled baru, endpoint `/api/v1/auth/*`, `/api/v1/me/playlists*`, `/api/v1/me/history`, dan `/api/v1/admin/registration`. Mode Guest default bersifat lokal browser saja; akun pertama otomatis mengimpor playlist lama server (`custom_playlists_v3`); Admin dapat mengunci/membuka pendaftaran baru dari Panel Admin.
+- **Changelog, README & Uninstaller Per Versi:** Menambahkan `CHANGELOG.md`, flag `--version` pada `scripts/uninstall.sh`, pemasangan `senandung-uninstall` oleh `scripts/install.sh`, serta unggahan aset `uninstall.sh` dan `uninstall-senandung-v3.5.2.sh` pada GitHub Releases mulai `v3.5.2` ke atas (rilis lama dibiarkan apa adanya).
+
+---
+
+## Senandung v3.5.1 (Bugfix & Lyrics Experience Edition)
 
 **Tanggal Rilis:** 24 Desember 2026
 **Status:** Native Linux Patch / Bugfix Release (`v3.5.1`)

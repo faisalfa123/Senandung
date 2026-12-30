@@ -5,6 +5,7 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 use crate::core::admin::AdminConfig;
+use crate::core::auth::{AuthSettings, UserAccount, UserSession};
 use crate::core::state::{RepeatMode, RoomState, Track};
 
 const ROOMS_TREE: &str = "rooms_v3";
@@ -15,6 +16,12 @@ const ADMIN_CONFIG_KEY: &[u8] = b"config";
 const LYRICS_CACHE_TREE: &str = "lyrics_cache_v3";
 const LYRICS_TRANS_TREE: &str = "lyrics_trans_v3";
 const LYRICS_META_TREE: &str = "lyrics_meta_v1";
+const ACCOUNTS_TREE: &str = "accounts_v1";
+const SESSIONS_TREE: &str = "sessions_v1";
+const USER_PLAYLISTS_TREE: &str = "user_playlists_v1";
+const USER_HISTORY_TREE: &str = "user_history_v1";
+const AUTH_SETTINGS_TREE: &str = "auth_settings_v1";
+const AUTH_SETTINGS_KEY: &[u8] = b"config";
 
 #[derive(Debug, Serialize, Deserialize)]
 struct PersistedRoom {
@@ -345,6 +352,151 @@ impl Database {
         }
         Ok(out)
     }
+
+    pub fn load_auth_settings(&self) -> Result<AuthSettings> {
+        let tree = self.db.open_tree(AUTH_SETTINGS_TREE)?;
+        if let Some(bytes) = tree.get(AUTH_SETTINGS_KEY)? {
+            if let Ok(cfg) = serde_json::from_slice::<AuthSettings>(&bytes) {
+                return Ok(cfg);
+            }
+        }
+        Ok(AuthSettings::default())
+    }
+
+    pub fn save_auth_settings(&self, cfg: &AuthSettings) -> Result<()> {
+        let tree = self.db.open_tree(AUTH_SETTINGS_TREE)?;
+        let bytes = serde_json::to_vec(cfg)?;
+        tree.insert(AUTH_SETTINGS_KEY, bytes)?;
+        Ok(())
+    }
+
+    pub fn get_account(&self, username_key: &str) -> Result<Option<UserAccount>> {
+        let tree = self.db.open_tree(ACCOUNTS_TREE)?;
+        if let Some(bytes) = tree.get(username_key.as_bytes())? {
+            let acct: UserAccount = serde_json::from_slice(&bytes)?;
+            return Ok(Some(acct));
+        }
+        Ok(None)
+    }
+
+    pub fn save_account(&self, acct: &UserAccount) -> Result<()> {
+        let tree = self.db.open_tree(ACCOUNTS_TREE)?;
+        let bytes = serde_json::to_vec(acct)?;
+        tree.insert(acct.username.as_bytes(), bytes)?;
+        Ok(())
+    }
+
+    pub fn count_accounts(&self) -> Result<usize> {
+        let tree = self.db.open_tree(ACCOUNTS_TREE)?;
+        Ok(tree.len())
+    }
+
+    pub fn create_session(&self, username_key: &str) -> Result<UserSession> {
+        let sess = UserSession::new(username_key);
+        let tree = self.db.open_tree(SESSIONS_TREE)?;
+        let bytes = serde_json::to_vec(&sess)?;
+        tree.insert(sess.token.as_bytes(), bytes)?;
+        Ok(sess)
+    }
+
+    pub fn get_session(&self, token: &str) -> Result<Option<UserSession>> {
+        let tree = self.db.open_tree(SESSIONS_TREE)?;
+        if let Some(bytes) = tree.get(token.as_bytes())? {
+            if let Ok(sess) = serde_json::from_slice::<UserSession>(&bytes) {
+                return Ok(Some(sess));
+            }
+        }
+        Ok(None)
+    }
+
+    pub fn delete_session(&self, token: &str) -> Result<bool> {
+        let tree = self.db.open_tree(SESSIONS_TREE)?;
+        Ok(tree.remove(token.as_bytes())?.is_some())
+    }
+
+    pub fn load_user_playlists(&self, username_key: &str) -> Result<HashMap<String, Vec<Track>>> {
+        let tree = self.db.open_tree(USER_PLAYLISTS_TREE)?;
+        let mut map: HashMap<String, Vec<Track>> = if let Some(bytes) = tree.get(username_key.as_bytes())? {
+            serde_json::from_slice(&bytes).unwrap_or_default()
+        } else {
+            HashMap::new()
+        };
+        map.entry("Favorit".to_string()).or_default();
+        Ok(map)
+    }
+
+    pub fn save_user_playlists(
+        &self,
+        username_key: &str,
+        playlists: &HashMap<String, Vec<Track>>,
+    ) -> Result<()> {
+        let tree = self.db.open_tree(USER_PLAYLISTS_TREE)?;
+        let bytes = serde_json::to_vec(playlists)?;
+        tree.insert(username_key.as_bytes(), bytes)?;
+        Ok(())
+    }
+
+    pub fn load_user_history(&self, username_key: &str) -> Result<Vec<Track>> {
+        let tree = self.db.open_tree(USER_HISTORY_TREE)?;
+        if let Some(bytes) = tree.get(username_key.as_bytes())? {
+            if let Ok(items) = serde_json::from_slice::<Vec<Track>>(&bytes) {
+                return Ok(items);
+            }
+        }
+        Ok(Vec::new())
+    }
+
+    pub fn save_user_history(&self, username_key: &str, items: &[Track]) -> Result<()> {
+        let tree = self.db.open_tree(USER_HISTORY_TREE)?;
+        let capped: Vec<Track> = items.iter().take(60).cloned().collect();
+        let bytes = serde_json::to_vec(&capped)?;
+        tree.insert(username_key.as_bytes(), bytes)?;
+        Ok(())
+    }
+
+    pub fn remove_track_from_all_user_data(&self, track_id: &str) -> Result<usize> {
+        let mut removed = 0usize;
+        let pl_tree = self.db.open_tree(USER_PLAYLISTS_TREE)?;
+        let mut pl_updates: Vec<(sled::IVec, Vec<u8>)> = Vec::new();
+        for item in pl_tree.iter() {
+            let (k, v) = item?;
+            if let Ok(mut map) = serde_json::from_slice::<HashMap<String, Vec<Track>>>(&v) {
+                let mut changed = false;
+                for tracks in map.values_mut() {
+                    let before = tracks.len();
+                    tracks.retain(|t| t.id != track_id);
+                    if tracks.len() != before {
+                        removed += before - tracks.len();
+                        changed = true;
+                    }
+                }
+                if changed {
+                    pl_updates.push((k, serde_json::to_vec(&map)?));
+                }
+            }
+        }
+        for (k, bytes) in pl_updates {
+            pl_tree.insert(k, bytes)?;
+        }
+
+        let h_tree = self.db.open_tree(USER_HISTORY_TREE)?;
+        let mut h_updates: Vec<(sled::IVec, Vec<u8>)> = Vec::new();
+        for item in h_tree.iter() {
+            let (k, v) = item?;
+            if let Ok(mut items) = serde_json::from_slice::<Vec<Track>>(&v) {
+                let before = items.len();
+                items.retain(|t| t.id != track_id);
+                if items.len() != before {
+                    removed += before - items.len();
+                    h_updates.push((k, serde_json::to_vec(&items)?));
+                }
+            }
+        }
+        for (k, bytes) in h_updates {
+            h_tree.insert(k, bytes)?;
+        }
+        Ok(removed)
+    }
 }
 
 #[cfg(test)]
@@ -410,5 +562,51 @@ mod tests {
 
         db.clear_admin_config().unwrap();
         assert!(db.load_admin_config().unwrap().is_none());
+    }
+
+    #[test]
+    fn test_auth_accounts_sessions_and_user_data_persistence() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let db = Database::open(tmp_dir.path()).unwrap();
+
+        let defaults = db.load_auth_settings().unwrap();
+        assert!(defaults.registration_open);
+        assert!(!defaults.legacy_playlists_imported);
+
+        let acct = UserAccount::new("budi".to_string(), "Budi".to_string(), "112233");
+        db.save_account(&acct).unwrap();
+        assert_eq!(db.count_accounts().unwrap(), 1);
+        let loaded = db.get_account("budi").unwrap().unwrap();
+        assert!(loaded.verify_pin("112233"));
+
+        let sess = db.create_session("budi").unwrap();
+        assert_eq!(db.get_session(&sess.token).unwrap().unwrap().username, "budi");
+        assert!(db.delete_session(&sess.token).unwrap());
+        assert!(db.get_session(&sess.token).unwrap().is_none());
+
+        let t = Track {
+            id: "tr-user-1".to_string(),
+            youtube_id: "yt-u1".to_string(),
+            title: "Lagu Budi".to_string(),
+            artist: "Artis".to_string(),
+            duration_sec: 120,
+            thumbnail_url: "/api/v1/thumbnail/yt-u1".to_string(),
+            file_path: PathBuf::from("/tmp/u1.mp3"),
+            added_by: "Budi".to_string(),
+            added_at_ms: 1000,
+        };
+        let mut pls = db.load_user_playlists("budi").unwrap();
+        assert!(pls.contains_key("Favorit"));
+        pls.insert("Malam".to_string(), vec![t.clone()]);
+        db.save_user_playlists("budi", &pls).unwrap();
+        db.save_user_history("budi", &[t]).unwrap();
+
+        assert_eq!(db.load_user_playlists("budi").unwrap().get("Malam").unwrap().len(), 1);
+        assert_eq!(db.load_user_history("budi").unwrap().len(), 1);
+
+        let cleaned = db.remove_track_from_all_user_data("tr-user-1").unwrap();
+        assert_eq!(cleaned, 2);
+        assert!(db.load_user_playlists("budi").unwrap().get("Malam").unwrap().is_empty());
+        assert!(db.load_user_history("budi").unwrap().is_empty());
     }
 }

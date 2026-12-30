@@ -2,9 +2,10 @@
 set -euo pipefail
 
 # ==============================================================================
-# SENANDUNG v3.3.0 - Native Linux Uninstaller (System & User Mode)
+# SENANDUNG v3.5.2 - Native Linux Uninstaller (System & User Mode)
 # ==============================================================================
 
+SENANDUNG_VERSION="3.5.2"
 USER_MODE=0
 PURGE=0
 
@@ -20,16 +21,17 @@ run_priv() {
 }
 
 print_usage() {
-  cat <<'EOF'
-Senandung Native Linux Uninstaller
+  cat <<EOF
+Senandung Native Linux Uninstaller (v${SENANDUNG_VERSION})
 
 Penggunaan:
   ./scripts/uninstall.sh [OPSI]
 
 Opsi:
-  --user    Hapus instalasi mode non-root (~/.local/bin & systemd --user)
-  --purge   Hapus juga database state.db, cache, log, dan file .env (koleksi musik TIDAK dihapus)
-  -h,--help Tampilkan bantuan ini
+  --user        Hapus instalasi mode non-root (~/.local/bin & systemd --user)
+  --purge       Hapus juga database state.db, cache, log, dan file .env (koleksi musik TIDAK dihapus)
+  -V, --version Tampilkan versi skrip uninstaller
+  -h, --help    Tampilkan bantuan ini
 EOF
 }
 
@@ -40,6 +42,10 @@ while [ $# -gt 0 ]; do
       ;;
     --purge)
       PURGE=1
+      ;;
+    -V|--version)
+      echo "senandung-uninstall ${SENANDUNG_VERSION}"
+      exit 0
       ;;
     -h|--help)
       print_usage
@@ -73,12 +79,13 @@ fi
 
 if [ "$USER_MODE" -eq 1 ]; then
   BIN_DEST="${HOME}/.local/bin/senandung"
+  UNINSTALL_DEST="${HOME}/.local/bin/senandung-uninstall"
   ENV_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/senandung"
   DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/senandung"
   CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/senandung"
   UNIT_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/senandung.service"
 
-  echo "Menghentikan dan menghapus Senandung (User Mode)..."
+  echo "Menghentikan dan menghapus Senandung v${SENANDUNG_VERSION} (User Mode)..."
   if command -v systemctl >/dev/null 2>&1; then
     systemctl --user disable --now senandung.service 2>/dev/null || true
     rm -f "$UNIT_FILE"
@@ -87,7 +94,7 @@ if [ "$USER_MODE" -eq 1 ]; then
     rm -f "$UNIT_FILE"
   fi
   pkill -u "$(id -u)" -x senandung 2>/dev/null || true
-  rm -f "$BIN_DEST"
+  rm -f "$BIN_DEST" "$UNINSTALL_DEST"
 
   if [ "$PURGE" -eq 1 ]; then
     echo "Menghapus konfigurasi, cache, dan database (koleksi musik di ~/Music tetap dipertahankan)..."
@@ -95,13 +102,14 @@ if [ "$USER_MODE" -eq 1 ]; then
   fi
 else
   BIN_DEST="/usr/local/bin/senandung"
+  UNINSTALL_DEST="/usr/local/bin/senandung-uninstall"
   ENV_DIR="/etc/senandung"
   DATA_DIR="/var/lib/senandung"
   CACHE_DIR="/var/cache/senandung"
   LOG_DIR="/var/log/senandung"
   UNIT_FILE="/etc/systemd/system/senandung.service"
 
-  echo "Menghentikan dan menghapus Senandung (System Mode)..."
+  echo "Menghentikan dan menghapus Senandung v${SENANDUNG_VERSION} (System Mode)..."
   if command -v systemctl >/dev/null 2>&1; then
     run_priv systemctl disable --now senandung.service 2>/dev/null || true
     run_priv rm -f "$UNIT_FILE"
@@ -110,7 +118,7 @@ else
     run_priv rm -f "$UNIT_FILE"
   fi
   run_priv pkill -x senandung 2>/dev/null || true
-  run_priv rm -f "$BIN_DEST"
+  run_priv rm -f "$BIN_DEST" "$UNINSTALL_DEST"
 
   if [ "$PURGE" -eq 1 ]; then
     echo "Menghapus konfigurasi, cache, log, dan database (file musik tidak dihapus)..."
@@ -118,4 +126,4 @@ else
   fi
 fi
 
-echo "Senandung berhasil dihapus."
+echo "Senandung v${SENANDUNG_VERSION} berhasil dihapus."

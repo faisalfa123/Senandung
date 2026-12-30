@@ -2,7 +2,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Jitter buffer in milliseconds added to scheduled playback timestamp so all devices
 /// receive the WebSocket message and prepare Web Audio API buffers before playback starts.
-pub const JITTER_BUFFER_MS: u64 = 100;
+pub const JITTER_BUFFER_MS: u64 = 350;
 
 /// Returns the current server epoch timestamp in milliseconds.
 pub fn current_epoch_ms() -> u64 {
@@ -16,6 +16,20 @@ pub fn current_epoch_ms() -> u64 {
 /// Formula: ntp_offset_ms = server_now_ms - client_sent_ms
 pub fn calculate_ntp_offset(client_sent_ms: u64, server_receive_ms: u64) -> i64 {
     (server_receive_ms as i128 - client_sent_ms as i128) as i64
+}
+
+/// Calculates SNTP clock offset accounting for round-trip time (RTT).
+/// Returns `(offset_ms, rtt_ms)` where `offset_ms = server_receive_ms + rtt/2 - client_recv_ms`.
+#[allow(dead_code)]
+pub fn calculate_ntp_offset_with_rtt(
+    client_sent_ms: u64,
+    server_receive_ms: u64,
+    client_recv_ms: u64,
+) -> (i64, u64) {
+    let rtt_ms = client_recv_ms.saturating_sub(client_sent_ms);
+    let est_server_now = server_receive_ms as i128 + (rtt_ms / 2) as i128;
+    let offset_ms = (est_server_now - client_recv_ms as i128) as i64;
+    (offset_ms, rtt_ms)
 }
 
 /// Multi-Sample Median NTP Filter (Phase 2 Task 2.1)
@@ -38,8 +52,8 @@ pub fn calculate_ntp_offset_median(samples: &[(u64, u64)]) -> i64 {
     }
 }
 
-/// Computes a synchronized future playback timestamp including the 100ms jitter buffer.
-/// Bug #1 fix: ensures every connected client schedules playback at the exact same target time.
+/// Computes a synchronized future playback timestamp including the jitter buffer.
+/// Ensures every connected client schedules playback at the exact same target time.
 pub fn schedule_play_timestamp(ntp_offset_ms: i64) -> u64 {
     let now = current_epoch_ms();
     let adjusted = (now as i128) + (ntp_offset_ms as i128) + (JITTER_BUFFER_MS as i128);
@@ -84,5 +98,19 @@ mod tests {
             (1000, 1030),
         ];
         assert_eq!(calculate_ntp_offset_median(&even_samples), 25);
+    }
+
+    #[test]
+    fn test_calculate_ntp_offset_with_rtt() {
+        // Client sends at 1000, server receives at 1540, client receives pong at 1080 (RTT = 80ms)
+        // Estimated server time at client_recv = 1540 + 40 = 1580; offset = 1580 - 1080 = +500
+        let (offset, rtt) = calculate_ntp_offset_with_rtt(1000, 1540, 1080);
+        assert_eq!(rtt, 80);
+        assert_eq!(offset, 500);
+
+        // Negative clock offset (client ahead of server by 200ms)
+        let (neg_offset, neg_rtt) = calculate_ntp_offset_with_rtt(2000, 1820, 2040);
+        assert_eq!(neg_rtt, 40);
+        assert_eq!(neg_offset, -200);
     }
 }

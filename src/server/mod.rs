@@ -76,6 +76,38 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/v1/admin/change-pin", post(api::admin_change_pin_handler))
         .route("/api/v1/admin/reset-pin", post(api::admin_reset_pin_handler))
+        .route("/api/v1/admin/registration", post(api::admin_set_registration_handler))
+        .route("/api/v1/auth/status", get(api::auth_status_handler))
+        .route("/api/v1/auth/register", post(api::auth_register_handler))
+        .route("/api/v1/auth/login", post(api::auth_login_handler))
+        .route("/api/v1/auth/logout", post(api::auth_logout_handler))
+        .route("/api/v1/auth/me", get(api::auth_me_handler))
+        .route(
+            "/api/v1/me/playlists",
+            get(api::me_list_playlists_handler).post(api::me_create_playlist_handler),
+        )
+        .route(
+            "/api/v1/me/playlists/:name/tracks",
+            post(api::me_add_playlist_track_handler),
+        )
+        .route(
+            "/api/v1/me/playlists/:name/tracks/batch",
+            post(api::me_add_playlist_tracks_batch_handler),
+        )
+        .route(
+            "/api/v1/me/playlists/:name/tracks/:track_id",
+            delete(api::me_remove_playlist_track_handler),
+        )
+        .route(
+            "/api/v1/me/playlists/:name",
+            delete(api::me_delete_playlist_handler),
+        )
+        .route(
+            "/api/v1/me/history",
+            get(api::me_get_history_handler)
+                .post(api::me_push_history_handler)
+                .delete(api::me_clear_history_handler),
+        )
         .route("/api/v1/thumbnail/:id", get(api::thumbnail_handler))
         .route("/api/v1/artwork/:id", get(api::thumbnail_handler))
         .route("/api/v1/lyrics", get(api::get_lyrics_handler))

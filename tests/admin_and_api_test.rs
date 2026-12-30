@@ -70,6 +70,7 @@ fn make_test_state(tmp: &tempfile::TempDir) -> (AppState, std::path::PathBuf) {
         global_tx,
         thumbnail_cache,
         admin_limiter: Arc::new(Mutex::new(AdminRateLimiter::new())),
+        auth_limiter: Arc::new(Mutex::new(AdminRateLimiter::new())),
         playlist_lock: Arc::new(Mutex::new(())),
         pending_download_rooms: Arc::new(Mutex::new(HashMap::new())),
     };
@@ -1090,4 +1091,291 @@ async fn test_thumbnail_fallback_no_store_and_local_lyrics_endpoint() {
     assert_eq!(json_val["sync_type"], "word");
     assert_eq!(json_val["lines"].as_array().unwrap().len(), 2);
     assert!(json_val["lines"][0]["words"].as_array().unwrap().len() >= 3);
+}
+
+async fn send_json_with_token(
+    app: &axum::Router,
+    method: Method,
+    uri: &str,
+    session_token: Option<&str>,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut builder = Request::builder().method(method).uri(uri);
+    if let Some(tok) = session_token {
+        builder = builder.header("X-Session-Token", tok);
+    }
+    let req = if let Some(val) = body {
+        builder = builder.header(header::CONTENT_TYPE, "application/json");
+        builder.body(Body::from(val.to_string())).unwrap()
+    } else {
+        builder.body(Body::empty()).unwrap()
+    };
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let json_val = serde_json::from_slice(&bytes).unwrap_or_else(|_| json!({}));
+    (status, json_val)
+}
+
+#[tokio::test]
+async fn test_account_auth_legacy_import_registration_lock_and_user_sync() {
+    let tmp = tempdir().unwrap();
+    let (state, music_dir) = make_test_state(&tmp);
+    state.ensure_default_lobby().await;
+
+    let f1 = music_dir.join("song1.mp3");
+    let f2 = music_dir.join("song2.mp3");
+    fs::write(&f1, vec![0u8; 512]).unwrap();
+    fs::write(&f2, vec![0u8; 512]).unwrap();
+
+    let t1 = Track {
+        id: "u_t1".to_string(),
+        youtube_id: "u_t1".to_string(),
+        title: "Track One".to_string(),
+        artist: "Artist A".to_string(),
+        duration_sec: 180,
+        thumbnail_url: "".to_string(),
+        file_path: f1.clone(),
+        added_by: "test".to_string(),
+        added_at_ms: 1,
+    };
+    let t2 = Track {
+        id: "u_t2".to_string(),
+        youtube_id: "u_t2".to_string(),
+        title: "Track Two".to_string(),
+        artist: "Artist B".to_string(),
+        duration_sec: 200,
+        thumbnail_url: "".to_string(),
+        file_path: f2.clone(),
+        added_by: "test".to_string(),
+        added_at_ms: 2,
+    };
+    state.db.save_track(&t1).unwrap();
+    state.db.save_track(&t2).unwrap();
+
+    // Seed legacy shared playlist before any account registers
+    state
+        .db
+        .save_custom_playlist("Warisan Lama", &[t1.clone()])
+        .unwrap();
+
+    let app = build_router(state.clone());
+
+    // Setup Admin PIN for registration toggle and permanent track delete
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/admin/setup",
+        None,
+        Some(json!({ "pin": "4321", "question_id": "pet", "answer": "kucing" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // 1. Default auth status: registration open, 0 accounts
+    let (st, status_json) = send_json(&app, Method::GET, "/api/v1/auth/status", None, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(status_json["registration_open"], true);
+    assert_eq!(status_json["account_count"], 0);
+
+    // 2. First account auto-imports legacy playlist once
+    let (st, reg1) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/auth/register",
+        None,
+        Some(json!({ "username": "Faisal_1", "pin": "123456" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(reg1["legacy_imported"], true);
+    let tok1 = reg1["token"].as_str().unwrap().to_string();
+
+    let (st, pl1) = send_json_with_token(&app, Method::GET, "/api/v1/me/playlists", Some(&tok1), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(pl1["playlists"]["Warisan Lama"].as_array().unwrap().len(), 1);
+    assert_eq!(pl1["playlists"]["Warisan Lama"][0]["id"], "u_t1");
+
+    // 3. Second account does NOT import legacy playlist and stays isolated
+    let (st, reg2) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/auth/register",
+        None,
+        Some(json!({ "username": "Budi_2", "pin": "654321" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(reg2["legacy_imported"], false);
+    let tok2 = reg2["token"].as_str().unwrap().to_string();
+
+    let (st, pl2) = send_json_with_token(&app, Method::GET, "/api/v1/me/playlists", Some(&tok2), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(pl2["playlists"].get("Warisan Lama").is_none());
+
+    // 4. Per-user playlist CRUD + batch add
+    let (st, _) = send_json_with_token(
+        &app,
+        Method::POST,
+        "/api/v1/me/playlists",
+        Some(&tok1),
+        Some(json!({ "name": "Santai" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+
+    let (st, batch_resp) = send_json_with_token(
+        &app,
+        Method::POST,
+        "/api/v1/me/playlists/Santai/tracks/batch",
+        Some(&tok1),
+        Some(json!({ "track_ids": ["u_t1", "u_t2"] })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(batch_resp["added_count"], 2);
+    assert_eq!(batch_resp["playlists"]["Santai"].as_array().unwrap().len(), 2);
+
+    let (st, rem_resp) = send_json_with_token(
+        &app,
+        Method::DELETE,
+        "/api/v1/me/playlists/Santai/tracks/u_t2",
+        Some(&tok1),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(rem_resp["playlists"]["Santai"].as_array().unwrap().len(), 1);
+
+    // Re-add u_t2 to history & a playlist to verify permanent delete cleanup
+    let (st, _) = send_json_with_token(
+        &app,
+        Method::POST,
+        "/api/v1/me/playlists/Santai/tracks/batch",
+        Some(&tok1),
+        Some(json!({ "track_ids": ["u_t2"] })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // 5. History push/get/delete
+    let (st, _) = send_json_with_token(
+        &app,
+        Method::POST,
+        "/api/v1/me/history",
+        Some(&tok1),
+        Some(json!({ "track_id": "u_t1" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = send_json_with_token(
+        &app,
+        Method::POST,
+        "/api/v1/me/history",
+        Some(&tok1),
+        Some(json!({ "track_id": "u_t2" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, hist_resp) = send_json_with_token(&app, Method::GET, "/api/v1/me/history", Some(&tok1), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(hist_resp["history"].as_array().unwrap().len(), 2);
+
+    // 6. Permanent track delete removes u_t2 from user playlists AND user history
+    let (st, _) = send_json(
+        &app,
+        Method::DELETE,
+        "/api/v1/tracks/u_t2",
+        Some("4321"),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, pl_after) = send_json_with_token(&app, Method::GET, "/api/v1/me/playlists", Some(&tok1), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let santai_ids: Vec<&str> = pl_after["playlists"]["Santai"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(santai_ids, vec!["u_t1"]);
+
+    let (st, hist_after) = send_json_with_token(&app, Method::GET, "/api/v1/me/history", Some(&tok1), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(hist_after["history"].as_array().unwrap().len(), 1);
+    assert_eq!(hist_after["history"][0]["id"], "u_t1");
+
+    // Delete history & delete playlist
+    let (st, hist_cleared) = send_json_with_token(&app, Method::DELETE, "/api/v1/me/history", Some(&tok1), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(hist_cleared["history"].as_array().unwrap().len(), 0);
+
+    let (st, del_pl) = send_json_with_token(&app, Method::DELETE, "/api/v1/me/playlists/Santai", Some(&tok1), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(del_pl["playlists"].get("Santai").is_none());
+
+    // 7. Admin locks registration -> new signup returns 403, existing login still 200
+    let (st, lock_resp) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/admin/registration",
+        Some("4321"),
+        Some(json!({ "registration_open": false })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(lock_resp["registration_open"], false);
+
+    let (st, denied_reg) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/auth/register",
+        None,
+        Some(json!({ "username": "Citra_3", "pin": "111222" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert!(denied_reg["error"].as_str().is_some());
+
+    let (st, ok_login) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/auth/login",
+        None,
+        Some(json!({ "username": "faisal_1", "pin": "123456" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let tok1_relogin = ok_login["token"].as_str().unwrap().to_string();
+
+    // 8. Logout invalidates token
+    let (st, _) = send_json_with_token(&app, Method::POST, "/api/v1/auth/logout", Some(&tok1_relogin), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = send_json_with_token(&app, Method::GET, "/api/v1/auth/me", Some(&tok1_relogin), None).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+
+    // 9. Wrong PIN returns 401 and repeated failures hit 429 rate limiter
+    let mut saw_429 = false;
+    for attempt in 0..7 {
+        let (st, _) = send_json(
+            &app,
+            Method::POST,
+            "/api/v1/auth/login",
+            None,
+            Some(json!({ "username": "budi_2", "pin": "000000" })),
+        )
+        .await;
+        if attempt == 0 {
+            assert_eq!(st, StatusCode::UNAUTHORIZED);
+        }
+        if st == StatusCode::TOO_MANY_REQUESTS {
+            saw_429 = true;
+            break;
+        }
+    }
+    assert!(saw_429, "Expected 429 Too Many Requests after repeated wrong account PIN attempts");
 }
